@@ -407,6 +407,37 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _geminiStatusText = "";
     [ObservableProperty] private bool _geminiTesting;
 
+    public sealed record ApiKeyRow(string Id, string Name, string Prefix, string Scopes, string Meta, bool Active);
+    public ObservableCollection<ApiKeyRow> ApiKeys { get; } = new();
+    [ObservableProperty] private string _newApiKeyName = "Upload Script";
+    [ObservableProperty] private string _generatedApiToken = "";
+    [ObservableProperty] private bool _hasGeneratedToken;
+    [ObservableProperty] private string _apiUploadExample = "";
+    [ObservableProperty] private string _apiEndpointUrl = "";
+    [ObservableProperty] private string _apiJsExample = "";
+    [ObservableProperty] private string _activeApiKeysCount = "0";
+    [ObservableProperty] private string _usedApiKeysCount = "0";
+    [ObservableProperty] private string _backupStatusText = "";
+
+    // ---- GitHub Plugin & Auto-Updates ----
+    [ObservableProperty] private string _currentAppVersion = "";
+    [ObservableProperty] private string _updateRepoSlug = "allproject121/Cloud-Drive";
+    [ObservableProperty] private string _updateBranch = "main";
+    [ObservableProperty] private bool _requireGitHubPlugin = true;
+    [ObservableProperty] private bool _autoCheckUpdates = true;
+    [ObservableProperty] private string _gitHubTokenInput = "";
+    [ObservableProperty] private string _gitHubOAuthClientId = "";
+    [ObservableProperty] private string _gitHubPluginStatus = "Disconnected (updates locked)";
+    [ObservableProperty] private string _gitHubPluginTone = "warn";
+    [ObservableProperty] private bool _isGitHubConnected;
+    [ObservableProperty] private string _updateStatusText = "Not checked yet.";
+    [ObservableProperty] private string _updateReleaseNotes = "";
+    [ObservableProperty] private bool _hasAvailableUpdate;
+    [ObservableProperty] private bool _updateBusy;
+    [ObservableProperty] private int _updateProgressPercent;
+    [ObservableProperty] private string _deviceFlowCodeHint = "";
+    private UpdateAssetInfo? _pendingUpdate;
+
     public override void OnShown()
     {
         var s = Host.Settings;
@@ -439,9 +470,55 @@ public sealed partial class SettingsViewModel : PageViewModel
         GeminiStatusText = Host.Gemini.IsConfigured
             ? $"Configured (model: {Host.Gemini.Model})"
             : "No API key saved (reading GEMINI_API_KEY environment variable if set).";
+        RefreshApiKeys();
+        ApiEndpointUrl = $"{Host.MobileBridge.LocalUrl}api/v1/uploads";
+        ApiUploadExample = $"curl -X POST \"{ApiEndpointUrl}\" \\\n  -H \"Authorization: Bearer cssd_live_xxx\" \\\n  -F \"file=@photo.jpg\"";
+        ApiJsExample = $"const form = new FormData();\nform.append('file', file);\nawait fetch('{ApiEndpointUrl}', {{\n  method: 'POST',\n  headers: {{ Authorization: 'Bearer cssd_live_xxx' }},\n  body: form\n}});";
+        RefreshUpdateCard();
         Accelerator.OnShown();
         Performance.OnShown();
         Diagnostics.OnShown();
+    }
+
+    private void RefreshUpdateCard()
+    {
+        var u = Host.Settings.Updates;
+        CurrentAppVersion = "v" + Host.Updater.CurrentVersion;
+        UpdateRepoSlug = $"{u.RepoOwner}/{u.RepoName}";
+        UpdateBranch = u.Branch;
+        RequireGitHubPlugin = u.RequirePluginConnection;
+        AutoCheckUpdates = u.AutoCheckOnStartup;
+        GitHubOAuthClientId = u.GitHubOAuthClientId ?? "";
+        IsGitHubConnected = Host.Updater.IsPluginUnlocked() && u.GitHubConnected;
+        if (u.GitHubConnected && !string.IsNullOrEmpty(u.GitHubUsername))
+        {
+            GitHubPluginStatus = $"Connected as @{u.GitHubUsername}";
+            GitHubPluginTone = "ok";
+        }
+        else if (!u.RequirePluginConnection)
+        {
+            GitHubPluginStatus = "Public Repo Mode (no login required)";
+            GitHubPluginTone = "info";
+        }
+        else
+        {
+            GitHubPluginStatus = "Disconnected — connect GitHub plugin to unlock updates";
+            GitHubPluginTone = "warn";
+        }
+        if (!string.IsNullOrWhiteSpace(u.LastCheckMessage))
+            UpdateStatusText = u.LastCheckMessage;
+    }
+
+    private void RefreshApiKeys()
+    {
+        var all = Host.ApiKeys.List();
+        ActiveApiKeysCount = all.Count(k => !k.Revoked).ToString();
+        UsedApiKeysCount = all.Count(k => k.LastUsedAt != null).ToString();
+        ApiKeys.ReplaceWith(all.Select(k =>
+        {
+            var status = k.Revoked ? "Revoked" : k.LastUsedAt is { } u ? $"Last used {u.LocalDateTime:dd MMM HH:mm}" : "Never used";
+            return new ApiKeyRow(k.Id, k.Name, $"{k.Prefix}...", string.Join(", ", k.Scopes), $"{status} · Created {k.CreatedAt.LocalDateTime:dd MMM}", !k.Revoked);
+        }));
     }
 
     public override void OnStateChanged()
@@ -487,6 +564,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.Cache.WriteBack = TimeSpan.FromSeconds(Parse(WriteBackSeconds, 0, 3600, "Write-back delay"));
             s.Gemini.ApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
             s.Gemini.Model = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-4-hydrogen" : GeminiModel.Trim();
+            ApplyUpdateFieldsToSettings(s.Updates);
         }
         catch (FormatException e)
         {
@@ -534,6 +612,236 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             GeminiTesting = false;
         }
+    }
+
+    [RelayCommand]
+    private void CreateApiKey()
+    {
+        var (rec, token) = Host.ApiKeys.CreateKey(NewApiKeyName, ["files:upload", "files:read"]);
+        GeneratedApiToken = token;
+        HasGeneratedToken = true;
+        try { System.Windows.Clipboard.SetText(token); } catch { }
+        RefreshApiKeys();
+        Say($"API key '{rec.Name}' generated and copied to clipboard. Save it now — it will not be shown again.", "ok");
+    }
+
+    [RelayCommand]
+    private void CopyGeneratedToken()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedApiToken)) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(GeneratedApiToken);
+            Say("API token copied to clipboard.", "ok");
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void CopyEndpoint()
+    {
+        try { System.Windows.Clipboard.SetText(ApiEndpointUrl); Say("Upload endpoint URL copied.", "ok"); }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void CopyCurlExample()
+    {
+        try { System.Windows.Clipboard.SetText(ApiUploadExample); Say("cURL snippet copied.", "ok"); }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void CopyJsExample()
+    {
+        try { System.Windows.Clipboard.SetText(ApiJsExample); Say("JavaScript snippet copied.", "ok"); }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void RevokeApiKey(ApiKeyRow? row)
+    {
+        if (row is null) return;
+        if (!Host.ApiKeys.Revoke(row.Id)) return;
+        RefreshApiKeys();
+        Say($"Revoked API key '{row.Name}'.", "ok");
+    }
+
+    [RelayCommand]
+    private void ExportConfigBackup()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export Cloud-SSD Configuration Backup",
+            Filter = "ZIP archive (*.zip)|*.zip",
+            FileName = $"cloudssd-config-{DateTime.Now:yyyyMMdd-HHmm}.zip"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var m = ConfigBackupService.Export(Host.Paths, dlg.FileName, Host);
+            BackupStatusText = $"Exported {m.Files.Count} file(s) ({string.Join(", ", m.Files)}) → {dlg.FileName}";
+            Say(BackupStatusText, "ok");
+        }
+        catch (Exception ex) { Say("Export failed: " + ex.Message, "error"); }
+    }
+
+    [RelayCommand]
+    private void RestoreConfigBackup()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Restore Cloud-SSD Configuration Backup",
+            Filter = "ZIP archive (*.zip)|*.zip"
+        };
+        if (dlg.ShowDialog() != true) return;
+        if (!Confirm($"Restore Cloud-SSD settings from '{Path.GetFileName(dlg.FileName)}'?\n\nA safety snapshot of your current config will be saved first.", "Restore Backup"))
+            return;
+
+        var res = ConfigBackupService.Restore(Host.Paths, dlg.FileName);
+        if (!res.Success)
+        {
+            BackupStatusText = res.Message;
+            Say(res.Message, "error");
+            return;
+        }
+        Host.ReloadSettingsFromDisk();
+        OnShown();
+        BackupStatusText = res.Message + (res.SafetyBackupPath != null ? $" Safety snapshot: {res.SafetyBackupPath}" : "");
+        Say(BackupStatusText, "ok");
+    }
+
+    private void ApplyUpdateFieldsToSettings(UpdateSettings u)
+    {
+        var parts = (UpdateRepoSlug ?? "").Split('/', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2)
+        {
+            u.RepoOwner = parts[0].Trim();
+            u.RepoName = parts[1].Trim();
+        }
+        u.Branch = string.IsNullOrWhiteSpace(UpdateBranch) ? "main" : UpdateBranch.Trim();
+        u.RequirePluginConnection = RequireGitHubPlugin;
+        u.AutoCheckOnStartup = AutoCheckUpdates;
+        u.GitHubOAuthClientId = string.IsNullOrWhiteSpace(GitHubOAuthClientId) ? null : GitHubOAuthClientId.Trim();
+    }
+
+    [RelayCommand]
+    private async Task ConnectGitHubPluginAsync()
+    {
+        ApplyUpdateFieldsToSettings(Host.Settings.Updates);
+        Host.SaveSettings();
+        UpdateBusy = true;
+        GitHubPluginStatus = "Connecting and verifying repository access...";
+        GitHubPluginTone = "info";
+        try
+        {
+            var st = await Host.Updater.ConnectWithTokenAsync(GitHubTokenInput);
+            if (st.Connected) GitHubTokenInput = "";
+            RefreshUpdateCard();
+            Say(st.Message, st.Connected ? "ok" : "error");
+        }
+        finally { UpdateBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task StartGitHubDeviceSignInAsync()
+    {
+        ApplyUpdateFieldsToSettings(Host.Settings.Updates);
+        Host.SaveSettings();
+        if (string.IsNullOrWhiteSpace(Host.Settings.Updates.GitHubOAuthClientId))
+        {
+            Say("Enter a GitHub OAuth Client ID first, or paste a GitHub access token and click Connect GitHub.", "warn");
+            return;
+        }
+        UpdateBusy = true;
+        try
+        {
+            var code = await Host.Updater.StartDeviceFlowAsync();
+            if (code == null)
+            {
+                Say("Could not start GitHub Device Flow.", "error");
+                return;
+            }
+            try { System.Windows.Clipboard.SetText(code.UserCode); } catch { }
+            DeviceFlowCodeHint = $"Code copied: {code.UserCode} — approve in browser ({code.VerificationUri})";
+            Process.Start(new ProcessStartInfo(code.VerificationUri) { UseShellExecute = true });
+            var st = await Host.Updater.PollDeviceFlowAsync(code);
+            DeviceFlowCodeHint = "";
+            RefreshUpdateCard();
+            Say(st.Message, st.Connected ? "ok" : "error");
+        }
+        finally { UpdateBusy = false; }
+    }
+
+    [RelayCommand]
+    private void DisconnectGitHubPlugin()
+    {
+        Host.Updater.DisconnectPlugin();
+        _pendingUpdate = null;
+        HasAvailableUpdate = false;
+        UpdateReleaseNotes = "";
+        RefreshUpdateCard();
+        Say("GitHub plugin disconnected. Updates are locked while gate is enabled.", "info");
+    }
+
+    [RelayCommand]
+    private async Task CheckUpdatesAsync()
+    {
+        ApplyUpdateFieldsToSettings(Host.Settings.Updates);
+        Host.SaveSettings();
+        UpdateBusy = true;
+        UpdateStatusText = "Checking GitHub for updates...";
+        try
+        {
+            var res = await Host.Updater.CheckForUpdatesAsync();
+            _pendingUpdate = res.State == UpdateCheckState.UpdateAvailable ? res.Update : null;
+            HasAvailableUpdate = _pendingUpdate != null;
+            UpdateReleaseNotes = res.Update?.ReleaseNotes ?? "";
+            UpdateStatusText = res.Message;
+            RefreshUpdateCard();
+            Say(res.Message, res.State switch
+            {
+                UpdateCheckState.UpdateAvailable => "ok",
+                UpdateCheckState.Locked => "warn",
+                UpdateCheckState.Error => "error",
+                _ => "info"
+            });
+        }
+        finally { UpdateBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAndInstallUpdateAsync()
+    {
+        if (_pendingUpdate == null)
+        {
+            await CheckUpdatesAsync();
+            if (_pendingUpdate == null) return;
+        }
+        UpdateBusy = true;
+        UpdateProgressPercent = 0;
+        UpdateStatusText = $"Downloading v{_pendingUpdate.Version}...";
+        try
+        {
+            var progress = new Progress<int>(p => UpdateProgressPercent = p);
+            var (ok, path, msg) = await Host.Updater.DownloadUpdateAsync(_pendingUpdate, progress);
+            UpdateStatusText = msg;
+            if (!ok || path == null)
+            {
+                Say(msg, "error");
+                return;
+            }
+            if (!Confirm($"Cloud-SSD v{_pendingUpdate.Version} is downloaded and SHA-256 verified.\n\nClose Cloud-SSD safely, unmount drives, apply the update, and restart automatically?", "Install Update"))
+                return;
+
+            var apply = await Host.Updater.ApplyDownloadedUpdateAndRelaunchAsync(path);
+            UpdateStatusText = apply.Message;
+            if (apply.Started)
+                System.Windows.Application.Current?.Shutdown();
+            else
+                Say(apply.Message, "error");
+        }
+        finally { UpdateBusy = false; }
     }
 }
 
@@ -624,6 +932,18 @@ public sealed partial class DiagnosticsViewModel : PageViewModel
     [RelayCommand] private void OpenLogs() => Process.Start(new ProcessStartInfo("explorer.exe", Host.Paths.LogDirectory) { UseShellExecute = true });
 
     [RelayCommand] private void Refresh() => OnShown();
+
+    [RelayCommand]
+    private async Task RepairDependenciesAsync()
+    {
+        Say("Checking and repairing internal Cloud-SSD components (rclone, WinFsp, VC++)...", "info");
+        var report = await Host.Repair.RepairAllMissingAsync(Host);
+        OnShown();
+        if (report.AllOk)
+            Say(string.Join(" | ", report.Actions), "ok");
+        else
+            Say(string.Join(" | ", report.Errors), "warn");
+    }
 }
 
 /// <summary>Settings → Customize: how the app looks. Shown by Views.CustomizeView, which reads and sets the language and theme.</summary>

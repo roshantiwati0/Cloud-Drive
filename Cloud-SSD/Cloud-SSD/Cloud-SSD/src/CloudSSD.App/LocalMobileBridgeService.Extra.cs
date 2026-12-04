@@ -157,16 +157,41 @@ public sealed partial class LocalMobileBridgeService
         return new FsTarget(root, rel, fullPath);
     }
 
-    /// <summary>/api/fs/search: matches below a cloud folder, as drive ids (used by the phone's Files app).</summary>
+    /// <summary>/api/fs/search: matches below a cloud folder, with optional kind &amp; size filters (used by the phone &amp; API).</summary>
     private object FsSearch(Dictionary<string, string> q, CancellationToken ct)
     {
         var t = Target(q);
         if (Existing(t) is not DirectoryInfo dir) throw new FsException(400, "Not a folder.");
         var text = (q.GetValueOrDefault("q") ?? "").Trim();
-        if (text.Length == 0) throw new FsException(400, "Missing search text.");
+        var rawKind = (q.GetValueOrDefault("kind") ?? q.GetValueOrDefault("category") ?? "").Trim().ToLowerInvariant();
+        string? category = rawKind switch
+        {
+            "" or "all" => null,
+            "photos" or "photo" or "img" or "images" => "images",
+            "video" or "videos" => "videos",
+            "music" or "audio" => "audio",
+            "doc" or "docs" or "document" or "documents" => "docs",
+            "archive" or "archives" or "app" or "apps" => "archives",
+            _ => rawKind
+        };
+        long? minSize = long.TryParse(q.GetValueOrDefault("minSize"), out var mn) && mn >= 0 ? mn : null;
+        long? maxSize = long.TryParse(q.GetValueOrDefault("maxSize"), out var mx) && mx >= 0 ? mx : null;
+        DateTimeOffset? startDate = DateTimeOffset.TryParse(q.GetValueOrDefault("startDate"), out var sd) ? sd : null;
+        DateTimeOffset? endDate = DateTimeOffset.TryParse(q.GetValueOrDefault("endDate"), out var ed) ? ed : null;
+        if (text.Length == 0 && category is null && minSize is null && maxSize is null && startDate is null && endDate is null)
+            throw new FsException(400, "Missing search text or filter.");
+
         int limit = int.TryParse(q.GetValueOrDefault("limit"), out var l) ? Math.Clamp(l, 1, 500) : 100;
-        var hits = SearchTree(dir, text, null, SearchDepth(q), limit, TimeSpan.FromSeconds(15), folders: true, ct);
-        var entries = hits.Folders.Cast<FileSystemInfo>().Concat(hits.Files).Select(i =>
+        var hits = SearchTree(dir, text, category, SearchDepth(q), limit, TimeSpan.FromSeconds(15), folders: category is null && minSize is null && maxSize is null && startDate is null && endDate is null, ct);
+
+        IEnumerable<FileSystemInfo> combined = hits.Folders.Cast<FileSystemInfo>().Concat(
+            hits.Files.Where(f =>
+                (minSize is null || f.Length >= minSize.Value)
+                && (maxSize is null || f.Length <= maxSize.Value)
+                && (startDate is null || f.LastWriteTimeUtc >= startDate.Value.UtcDateTime)
+                && (endDate is null || f.LastWriteTimeUtc <= endDate.Value.UtcDateTime)));
+
+        var entries = combined.Take(limit).Select(i =>
         {
             var hit = TargetFor(t.Root, i.FullName);
             var parent = hit.Relative.Contains('/') ? hit.Root.Id + ":" + hit.Relative[..hit.Relative.LastIndexOf('/')] : hit.Root.Id + ":";

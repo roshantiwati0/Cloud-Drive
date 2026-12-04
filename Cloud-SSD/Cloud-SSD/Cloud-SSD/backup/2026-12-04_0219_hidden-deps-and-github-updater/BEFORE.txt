@@ -1,0 +1,9 @@
+﻿Work: hidden-deps-and-github-updater
+Agent: Antigravity
+TaskId: TASK-ANTIGRAVITY-UPDATER-1
+Source as it was before the work started: 682 files, 13.7 MB.
+Taken: 2026-12-04 02:20
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-04_0219_hidden-deps-and-github-updater"
+and write complete\README.md.

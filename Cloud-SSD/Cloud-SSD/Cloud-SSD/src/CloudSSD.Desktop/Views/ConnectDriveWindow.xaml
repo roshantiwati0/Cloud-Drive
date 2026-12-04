@@ -15,12 +15,15 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <RadioButton x:Name="TabGoogle" Grid.Column="0" Content="Google Drive" IsChecked="True" Checked="OnProviderChanged"
                                  Style="{StaticResource PillRadio}" Height="34" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-                    <RadioButton x:Name="TabOneDrive" Grid.Column="1" Content="Microsoft OneDrive" Checked="OnProviderChanged"
+                    <RadioButton x:Name="TabOneDrive" Grid.Column="1" Content="OneDrive" Checked="OnProviderChanged"
                                  Style="{StaticResource PillRadio}" Height="34" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-                    <RadioButton x:Name="TabWebDav" Grid.Column="2" Content="WebDAV / Nextcloud" Checked="OnProviderChanged"
+                    <RadioButton x:Name="TabWebDav" Grid.Column="2" Content="WebDAV" Checked="OnProviderChanged"
+                                 Style="{StaticResource PillRadio}" Height="34" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                    <RadioButton x:Name="TabS3" Grid.Column="3" Content="S3 / R2 Bucket" Checked="OnProviderChanged"
                                  Style="{StaticResource PillRadio}" Height="34" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
                 </Grid>
             </Border>
@@ -140,6 +143,73 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Foreground="{DynamicResource OnAccent}" Text="&#xE753;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center" />
                         <TextBlock Foreground="{DynamicResource OnAccent}" Text="Connect WebDAV Storage" FontSize="15" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- 4. S3 / Cloudflare R2 / MinIO Panel -->
+            <StackPanel x:Name="S3Panel" Visibility="Collapsed">
+                <Border CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource Surface}" Padding="14,12" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Amazon S3, Cloudflare R2, Backblaze B2, MinIO &amp; Wasabi" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Mount any S3-compatible object bucket directly inside your Z: / Y: Cloud Drives. Access keys are encrypted with Windows DPAPI." />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="PROVIDER PRESET" Style="{StaticResource Label}" />
+                <ComboBox x:Name="S3PresetBox" SelectedIndex="0" Margin="0,0,0,10" SelectionChanged="OnS3PresetChanged">
+                    <ComboBoxItem Content="Cloudflare R2" Tag="Cloudflare R2" />
+                    <ComboBoxItem Content="AWS S3" Tag="AWS S3" />
+                    <ComboBoxItem Content="Backblaze B2" Tag="Backblaze B2" />
+                    <ComboBoxItem Content="MinIO" Tag="MinIO" />
+                    <ComboBoxItem Content="Wasabi" Tag="Wasabi" />
+                    <ComboBoxItem Content="Other" Tag="Other" />
+                </ComboBox>
+
+                <TextBlock Text="ENDPOINT URL" Style="{StaticResource Label}" />
+                <TextBox x:Name="S3EndpointBox" Margin="0,0,0,4" />
+                <TextBlock x:Name="S3EndpointHint" Style="{StaticResource Caption}" Foreground="{DynamicResource Dim}" Margin="0,0,0,10"
+                           Text="https://&lt;account-id&gt;.r2.cloudflarestorage.com" />
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="BUCKET NAME" Style="{StaticResource Label}" />
+                        <TextBox x:Name="S3BucketBox" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="REGION" Style="{StaticResource Label}" />
+                        <TextBox x:Name="S3RegionBox" Text="auto" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="ACCESS KEY ID" Style="{StaticResource Label}" />
+                <TextBox x:Name="S3AccessKeyBox" Margin="0,0,0,10" />
+
+                <TextBlock Text="SECRET ACCESS KEY" Style="{StaticResource Label}" />
+                <PasswordBox x:Name="S3SecretKeyBox" Margin="0,0,0,10" />
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox Grid.Column="0" x:Name="S3ForcePathStyleBox" IsChecked="True" VerticalAlignment="Center"
+                              Content="Force path-style URLs (R2 / MinIO)" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="QUOTA CAP (GB, optional)" Style="{StaticResource Label}" />
+                        <TextBox x:Name="S3QuotaGbBox" Text="10" />
+                    </StackPanel>
+                </Grid>
+
+                <Button x:Name="S3ConnectButton" Style="{StaticResource Primary}" HorizontalAlignment="Stretch" Padding="14,12" Click="ConnectS3">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Foreground="{DynamicResource OnAccent}" Text="&#xE753;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock Foreground="{DynamicResource OnAccent}" Text="Verify &amp; Connect S3 Bucket" FontSize="15" />
                     </StackPanel>
                 </Button>
             </StackPanel>

@@ -17,3 +17,7 @@ mobile-android/build/
 
 # Google key for sign-in on the phone (see SETUP.md) - never commit it
 mobile-android/google-oauth.json
+
+# Large binary installers belong in GitHub Releases, not Git objects
+releases/*.exe
+releases/*.zip

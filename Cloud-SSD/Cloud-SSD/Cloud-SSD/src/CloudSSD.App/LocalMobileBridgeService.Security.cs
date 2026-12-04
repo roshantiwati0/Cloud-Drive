@@ -333,7 +333,7 @@ public sealed partial class LocalMobileBridgeService
                 // reading it, as in the app's own pages; only what changes files needs "File management". (Asking a
                 // laptop to allow "change files" just to see the folders made no sense.)
                 "/api/fs/roots" or "/api/fs/list" or "/api/fs/stat" or "/api/fs/thumb" or "/api/fs/search" or "/api/fs/usage" => [Browsing],
-                "/api/fs/read" => [Streaming],
+                "/api/fs/read" or "/api/fs/batch-zip" => [Streaming],
                 "/api/fs/write" or "/api/backup/upload" => [FileManagement, Uploads],
                 _ => [FileManagement]
             };
@@ -350,6 +350,19 @@ public sealed partial class LocalMobileBridgeService
             "/api/hud" or "/api/remote" => [Hud],
             "/api/drives/mount" or "/api/drives/unmount" or "/api/clean" or "/api/storage/offload-now" or "/api/transfers/clear" => [PcControl],
             "/api/storage/offload-config" when post => [PcControl],
+            "/api/storage/quota" => [Browsing],
+            "/api/storage/routing" when post => [PcControl],
+            "/api/storage/routing" => [Browsing],
+            "/api/links" => [Browsing],
+            "/api/links/create" => [Streaming],
+            "/api/links/revoke" => [FileManagement],
+            "/api/activity/logs" => [Browsing],
+            "/api/workspace/breakdown" or "/api/workspace/meta" => [Browsing],
+            "/api/workspace/star" or "/api/workspace/folder-style" or "/api/workspace/recent" or "/api/workspace/archive" or "/api/workspace/unarchive" => [FileManagement],
+            "/api/trash/list" => [Browsing],
+            "/api/trash/restore" => [FileManagement],
+            "/api/trash/empty" => [PcControl],
+            "/api/keys" or "/api/keys/create" or "/api/keys/revoke" or "/api/config/backup" => [PcControl],
             "/api/transfers" when post => [PcControl],
             "/api/saves" => [Hud],
             "/api/saves/download" => [Hud, Streaming],

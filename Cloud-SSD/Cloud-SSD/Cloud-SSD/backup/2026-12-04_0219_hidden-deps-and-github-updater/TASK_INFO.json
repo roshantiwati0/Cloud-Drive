@@ -1,0 +1,9 @@
+﻿{
+    "name":  "hidden-deps-and-github-updater",
+    "agent":  "Antigravity",
+    "taskId":  "TASK-ANTIGRAVITY-UPDATER-1",
+    "prompt":  "Bundle and hide internal dependencies (WinFsp, rclone, VC++, Tailscale) and add GitHub plugin-gated auto-update system supporting private and public repos",
+    "startTime":  "2026-12-04T02:20:30.5255980+05:30",
+    "backupDir":  "2026-12-04_0219_hidden-deps-and-github-updater",
+    "fileCount":  682
+}

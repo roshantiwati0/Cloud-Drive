@@ -24,6 +24,7 @@
   <!-- Glass effect (frosted bars and cards), only while it is switched on: glass.css -->
   <!-- The looks Kit, Paper and Glow (before glass.css, which lies over every look). -->
   <link rel="stylesheet" href="newlooks.css?v=0.12.0">
+  <link rel="stylesheet" href="9drive.css?v=0.12.0">
   <link rel="stylesheet" href="glass.css?v=0.12.0">
 </head>
 <body>
@@ -464,6 +465,7 @@
     <span id="ssd-select-count">0 selected</span>
     <button class="select-bar-btn" data-act="ssd-select-all">All</button>
     <button class="select-bar-btn" data-act="ssd-bulk" data-what="download">Save</button>
+    <button class="select-bar-btn" data-act="ssd-bulk" data-what="zip">ZIP</button>
     <button class="select-bar-btn" data-act="ssd-bulk" data-what="move">Move</button>
     <button class="select-bar-btn danger" data-act="ssd-bulk" data-what="delete">Delete</button>
     <button class="select-bar-btn primary" data-act="ssd-select-cancel">Done</button>
@@ -856,6 +858,9 @@
 
       <div class="sheet-subtitle">Accounts</div>
       <div class="usage-rows" id="cloud-accounts"></div>
+      <div class="sheet-subtitle">Upload routing</div>
+      <div class="filter-chips-row" id="cloud-routing-chips" style="margin:6px 0 8px"></div>
+      <div class="sheet-note" id="cloud-routing-note" style="margin:0 0 10px"></div>
       <div class="sheet-subtitle">Drives on the PC</div>
       <div id="cloud-drives"></div>
       <div class="sheet-note" id="cloud-note"></div>
@@ -1159,5 +1164,6 @@
   <script src="pages.js?v=0.12.0"></script>
   <script src="transfers.js?v=0.12.0"></script>
   <script src="newlooks.js?v=0.12.0"></script>
+  <script src="9drive.js?v=0.12.0"></script>
 </body>
 </html>

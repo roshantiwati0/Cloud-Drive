@@ -145,7 +145,7 @@
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource ButtonBase}" />
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="Background" Value="{DynamicResource PrimaryBg}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
         <Style.Triggers>
@@ -473,16 +473,18 @@
         </Setter>
     </Style>
 
-    <!-- Navigation: the chosen page is a solid blue pill with white text. -->
+    <!-- Navigation: 9Drive glass pill with optional 4px left active accent strip -->
     <Style x:Key="NavItem" TargetType="ListBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource Muted}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <!-- Slim rows; the chosen page is a soft tint with the accent text (not a solid pill). -->
-                    <Border x:Name="b" CornerRadius="10" Padding="12,8" Margin="10,1" Background="Transparent">
-                        <ContentPresenter />
+                    <Border x:Name="b" CornerRadius="12" Margin="10,2" Background="Transparent" BorderThickness="0">
+                        <DockPanel>
+                            <Border x:Name="strip" DockPanel.Dock="Left" Width="4" CornerRadius="2" Margin="0,6,0,6" Background="Transparent" />
+                            <ContentPresenter Margin="10,8,12,8" />
+                        </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -490,9 +492,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}" />
-                            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource NavActiveBg}" />
+                            <Setter TargetName="strip" Property="Background" Value="{DynamicResource ActiveNavIndicator}" />
+                            <Setter Property="Foreground" Value="{DynamicResource NavActiveText}" />
+                            <Setter Property="FontWeight" Value="Bold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

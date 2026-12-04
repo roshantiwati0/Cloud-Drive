@@ -1,0 +1,12 @@
+﻿{
+    "active":  true,
+    "taskId":  "TASK-CLAUDE-APPS-2",
+    "taskTitle":  "apps-open-from-cloud-froze-window",
+    "agent":  "Claude",
+    "startTime":  "2026-11-25T20:12:47.5940492+05:30",
+    "backupFolder":  "2026-11-25_2012_apps-open-from-cloud-froze-window",
+    "targetFiles":  {
+
+                    },
+    "status":  "IN_PROGRESS"
+}

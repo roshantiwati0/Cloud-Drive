@@ -48,4 +48,8 @@
     <SolidColorBrush x:Key="BandTextMuted" Color="{StaticResource BorderColor}" />
     <SolidColorBrush x:Key="BandHover" Color="{StaticResource Surface3Color}" />
     <SolidColorBrush x:Key="SidebarBg" Color="{StaticResource SurfaceColor}" />
+    <SolidColorBrush x:Key="ActiveNavIndicator" Color="Transparent" />
+    <SolidColorBrush x:Key="NavActiveBg" Color="#133B37" />
+    <SolidColorBrush x:Key="NavActiveText" Color="#5EEAD4" />
+    <SolidColorBrush x:Key="PrimaryBg" Color="{StaticResource AccentColor}" />
 </ResourceDictionary>

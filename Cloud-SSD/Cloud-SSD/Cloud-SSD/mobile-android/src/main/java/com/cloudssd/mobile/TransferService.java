@@ -44,7 +44,54 @@ public class TransferService extends Service {
             return START_NOT_STICKY;
         }
         if (!TransferHub.get(this).busy()) stopSelf();
+        else keepAwake();
         return START_NOT_STICKY;
+    }
+
+    private android.os.PowerManager.WakeLock wake;
+    private android.net.wifi.WifiManager.WifiLock wifi;
+
+    /**
+     * While files move the phone must not doze and its Wi-Fi (or hotspot) must not go to sleep: with the screen off
+     * a big file otherwise stops after a few minutes. Both are let go when the service ends (the queue is empty).
+     */
+    private void keepAwake() {
+        try {
+            if (wake == null) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "cloudssd:transfer");
+                    wake.setReferenceCounted(false);
+                }
+            }
+            // Never for ever: Android's own limit for this kind of service is six hours a day.
+            if (wake != null) wake.acquire(6 * 60 * 60 * 1000L);
+            if (wifi == null) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    wifi = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "cloudssd:transfer");
+                    wifi.setReferenceCounted(false);
+                }
+            }
+            if (wifi != null && !wifi.isHeld()) wifi.acquire();
+        } catch (Exception ignored) {
+            // No permission on this phone's Android: transfers still run, only without this help.
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            if (wake != null && wake.isHeld()) wake.release();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (wifi != null && wifi.isHeld()) wifi.release();
+        } catch (Exception ignored) {
+        }
+        wake = null;
+        wifi = null;
+        super.onDestroy();
     }
 
     /** Android 15 allows a data-sync service six hours a day; after that every transfer is paused and can be retried. */

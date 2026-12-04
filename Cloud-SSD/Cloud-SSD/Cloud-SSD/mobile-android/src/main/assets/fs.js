@@ -17,7 +17,8 @@
     rename: '<svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
     move: '<svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 12v-3h-4v-4h4V8l5 5-5 5z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
-    gear: '<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>'
+    gear: '<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>',
+    link: '<svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>'
   };
 
   const $ = (id) => document.getElementById(id);
@@ -207,6 +208,10 @@
     const actions = [];
     if (!item.isFolder) {
       actions.push({ icon: '<span style="font-size:18px;">✨</span>', title: 'Ask Gemini', sub: 'AI summary, questions and tags', fn: () => geminiInsights(item, id) });
+      actions.push({ icon: ICON.link, title: 'Share link', sub: 'Web viewer (/v/) & direct link on Wi-Fi/Tailscale', fn: () => createShareLink(item, id) });
+    }
+    if (window.CloudSsd9DriveActions && typeof window.CloudSsd9DriveActions.extraActions === 'function') {
+      try { window.CloudSsd9DriveActions.extraActions(item, id).forEach(a => actions.push(a)); } catch (e) { }
     }
     actions.push(
       { icon: ICON.rename, title: 'Rename', sub: onPc ? 'Change the name on the PC' : 'Change the name on the cloud drive', fn: () => rename(item, id) },
@@ -217,6 +222,51 @@
   }
 
   let activeGeminiId = '';
+  async function createShareLink(item, id) {
+    if (!app) return;
+    sheet('Share link — ' + item.name, [
+      { icon: ICON.link, title: 'Create 24-hour link (Unlimited)', sub: 'Opens Web Viewer & copies URL', fn: () => doCreateShare(id, 24, null) },
+      { icon: ICON.link, title: 'Create 7-day link (Unlimited)', sub: 'Longer access on Wi-Fi / Tailscale', fn: () => doCreateShare(id, 168, null) },
+      { icon: ICON.link, title: 'One-time link (1 download, 24h)', sub: 'Expires automatically after first download', fn: () => doCreateShare(id, 24, 1) },
+      { icon: ICON.gear, title: 'Manage active links', sub: 'View or revoke existing share links', fn: manageLinks }
+    ]);
+  }
+  async function doCreateShare(id, hours, maxDownloads) {
+    try {
+      const r = await app.api('/api/links/create', { method: 'POST', body: JSON.stringify({ path: id, hours, maxDownloads }), timeout: 15000 });
+      if (!r.ok || !r.data || !r.data.link) { app.toast((r.data && r.data.error) || 'Could not create share link'); return; }
+      const ln = r.data.link;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(ln.viewerUrl); } catch (e) { }
+      }
+      sheet(ln.name, [
+        { icon: ICON.link, title: 'Open Web Viewer', sub: ln.viewerUrl, fn: () => window.open(ln.viewerUrl, '_blank') },
+        { icon: app.SVG.download || ICON.link, title: 'Copy Direct Download URL', sub: ln.directUrl, fn: async () => { try { await navigator.clipboard.writeText(ln.directUrl); app.toast('Direct URL copied'); } catch (e) { } } },
+        { icon: ICON.trash, title: 'Revoke this link', sub: 'Stops access right away', danger: true, fn: async () => { await app.api('/api/links/revoke', { method: 'POST', body: JSON.stringify({ id: ln.id }) }); app.toast('Share link revoked'); } }
+      ]);
+      app.toast('Share link created & copied');
+    } catch (e) { app.toast('Could not create share link'); }
+  }
+  async function manageLinks() {
+    try {
+      const r = await app.api('/api/links', { timeout: 15000 });
+      const links = (r.ok && r.data && r.data.links) || [];
+      if (!links.length) { app.toast('No active share links yet'); return; }
+      sheet('Shared links (' + links.filter(l => l.usable).length + ' active)', links.slice(0, 12).map(l => ({
+        icon: l.usable ? ICON.link : ICON.trash,
+        title: l.name + (l.usable ? '' : ' (expired/revoked)'),
+        sub: `${l.downloads}${l.maxDownloads ? '/' + l.maxDownloads : ''} downloads · ${l.viewerUrl}`,
+        danger: !l.usable,
+        fn: () => {
+          if (!l.usable) return;
+          sheet(l.name, [
+            { icon: ICON.link, title: 'Open Web Viewer', sub: l.viewerUrl, fn: () => window.open(l.viewerUrl, '_blank') },
+            { icon: ICON.trash, title: 'Revoke link', sub: 'Disable immediately', danger: true, fn: async () => { await app.api('/api/links/revoke', { method: 'POST', body: JSON.stringify({ id: l.id }) }); app.toast('Share link revoked'); } }
+          ]);
+        }
+      })));
+    } catch (e) { app.toast('Could not load share links'); }
+  }
   async function geminiInsights(item, id) {
     if (!app) return;
     activeGeminiId = id;

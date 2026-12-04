@@ -1,0 +1,12 @@
+﻿{
+    "active":  true,
+    "taskId":  "TASK-CLAUDE-APPS",
+    "taskTitle":  "apps-page-list-launch-move",
+    "agent":  "Claude",
+    "startTime":  "2026-11-25T18:46:42.8456722+05:30",
+    "backupFolder":  "2026-11-25_1846_apps-page-list-launch-move",
+    "targetFiles":  {
+
+                    },
+    "status":  "IN_PROGRESS"
+}

@@ -181,7 +181,10 @@ public static class Program
                 return Views.Stop(o);
 
             case "deps":
-                return await Views.Deps(o, paths);
+                return await Views.Deps(o, paths, args.Contains("--repair", StringComparer.OrdinalIgnoreCase));
+
+            case "update":
+                return await UpdateCli.RunAsync(args, paths, o, err, ct);
 
             case "help":
                 Views.Help(o, shell: false);
@@ -217,6 +220,18 @@ public static class Program
 
             case "simcloud":
                 return await SimCloudAsync(args, o);
+
+            case "quota":
+                return await DriveExtrasCli.QuotaAsync(paths, o, err, ct);
+
+            case "routing":
+                return await DriveExtrasCli.RoutingAsync(args, paths, o, err, ct);
+
+            case "share":
+                return await DriveExtrasCli.ShareAsync(args, paths, o, err, ct);
+
+            case "apikeys":
+                return DriveExtrasCli.ApiKeys(args, paths, o, err);
 
             default:
                 var guess = CommandCatalog.Closest(word);

@@ -199,4 +199,63 @@ public class ShareTests
         Assert.Equal("Pixel", got?.Device.Name);
         Assert.True(System.IO.File.Exists(got!.Value.Path));
     });
+
+    [Fact]
+    public Task Web_viewer_embed_links_manager_and_inline_preview_work_without_burning_one_time_quota() => With(async (env, _) =>
+    {
+        var token = await env.PairNew("Pixel", "inst-share-11", "&kind=phone");
+        var codeFile = Path.Combine(env.Cloud, "hello & preview.txt");
+        await System.IO.File.WriteAllTextAsync(codeFile, "console.log('cloudssd viewer');<script>alert(1)</script>");
+
+        // Create link via HTTP API using virtual cloud path with maxDownloads=1
+        var body = new StringContent(
+            System.Text.Json.JsonSerializer.Serialize(new { path = "cloudssd:hello & preview.txt", hours = 12, maxDownloads = 1 }),
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var cr = await env.Http.PostAsync($"{env.Base}/api/links/create?token={token}", body);
+        Assert.Equal(HttpStatusCode.Created, cr.StatusCode);
+        var crJson = await env.Json(cr);
+        var linkObj = crJson.GetProperty("link");
+        var id = linkObj.GetProperty("id").GetString()!;
+        Assert.EndsWith($"/s/{id}", linkObj.GetProperty("directUrl").GetString());
+        Assert.EndsWith($"/v/{id}", linkObj.GetProperty("viewerUrl").GetString());
+        Assert.EndsWith($"/v/{id}/embed", linkObj.GetProperty("embedUrl").GetString());
+
+        using var anyone = new HttpClient();
+
+        // /v/{id} HTML viewer escapes filename & snippet safely and includes embed markup
+        var viewerRes = await anyone.GetAsync($"{env.Base}/v/{id}");
+        Assert.Equal(HttpStatusCode.OK, viewerRes.StatusCode);
+        var html = await viewerRes.Content.ReadAsStringAsync();
+        Assert.Contains("hello &amp; preview.txt", html);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", html);
+        Assert.DoesNotContain("<script>alert(1)</script>", html);
+
+        // /v/{id}/embed renders embed view
+        var embedRes = await anyone.GetAsync($"{env.Base}/v/{id}/embed");
+        Assert.Equal(HttpStatusCode.OK, embedRes.StatusCode);
+        Assert.Contains("cloudssd viewer", await embedRes.Content.ReadAsStringAsync());
+
+        // ?inline=1 preview serves Content-Disposition: inline without burning MaxDownloads=1
+        var inlineRes = await anyone.GetAsync($"{env.Base}/s/{id}?inline=1");
+        Assert.Equal(HttpStatusCode.OK, inlineRes.StatusCode);
+        Assert.Equal("inline", inlineRes.Content.Headers.ContentDisposition?.DispositionType);
+
+        // GET /api/links lists the still-usable link with 0 downloads
+        var listJson = await env.Json(await env.Get("/api/links", token));
+        Assert.Equal(1, listJson.GetProperty("links").GetArrayLength());
+        Assert.True(listJson.GetProperty("links")[0].GetProperty("usable").GetBoolean());
+
+        // Actual download (?dl=1) consumes the 1-download quota cleanly
+        var dlRes = await anyone.GetAsync($"{env.Base}/s/{id}?dl=1");
+        Assert.Equal(HttpStatusCode.OK, dlRes.StatusCode);
+        Assert.Equal("console.log('cloudssd viewer');<script>alert(1)</script>", await dlRes.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"{env.Base}/v/{id}")).StatusCode);
+
+        // Second link can be explicitly revoked via /api/links/revoke
+        var second = env.Bridge.CreateShareLinkDetails(codeFile, TimeSpan.FromHours(1), null)!;
+        var rev = await env.Http.PostAsync($"{env.Base}/api/links/revoke?token={token}&id={second.Id}", null);
+        Assert.Equal(HttpStatusCode.OK, rev.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"{env.Base}/v/{second.Id}")).StatusCode);
+    });
 }

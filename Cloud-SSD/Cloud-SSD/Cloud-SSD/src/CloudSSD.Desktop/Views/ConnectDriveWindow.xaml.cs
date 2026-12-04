@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using CloudSSD.App;
+using CloudSSD.Core;
 using CloudSSD.Diagnostics;
 using CloudSSD.Mount;
 using Microsoft.Win32;
@@ -40,11 +41,23 @@ public partial class ConnectDriveWindow : Window
 
     private void OnProviderChanged(object sender, RoutedEventArgs e)
     {
-        if (GooglePanel == null || OneDrivePanel == null || WebDavPanel == null) return;
+        if (GooglePanel == null || OneDrivePanel == null || WebDavPanel == null || S3Panel == null) return;
         GooglePanel.Visibility = TabGoogle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         OneDrivePanel.Visibility = TabOneDrive.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         WebDavPanel.Visibility = TabWebDav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        S3Panel.Visibility = TabS3.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = "";
+    }
+
+    private void OnS3PresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (S3RegionBox == null || S3ForcePathStyleBox == null || S3EndpointHint == null) return;
+        var presetId = (S3PresetBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Cloudflare R2";
+        var preset = S3Connector.FindPreset(presetId);
+        S3RegionBox.Text = preset.DefaultRegion;
+        S3ForcePathStyleBox.IsChecked = preset.ForcePathStyle;
+        S3EndpointHint.Text = preset.EndpointHint;
+        S3QuotaGbBox.Text = preset.SuggestedQuotaGb is { } gb ? gb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
     }
 
     private void OneDriveAdvancedChanged(object sender, RoutedEventArgs e)
@@ -171,6 +184,55 @@ public partial class ConnectDriveWindow : Window
         });
     }
 
+    private async void ConnectS3(object sender, RoutedEventArgs e)
+    {
+        var presetId = (S3PresetBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Other";
+        var bucket = S3BucketBox.Text.Trim();
+        var endpoint = S3EndpointBox.Text.Trim();
+        var region = S3RegionBox.Text.Trim();
+        var accessKey = S3AccessKeyBox.Text.Trim();
+        var secretKey = S3SecretKeyBox.Password;
+
+        long? quotaBytes = null;
+        if (!string.IsNullOrWhiteSpace(S3QuotaGbBox.Text))
+        {
+            if (!double.TryParse(S3QuotaGbBox.Text.Trim(), System.Globalization.CultureInfo.InvariantCulture, out var gb) || gb <= 0)
+            {
+                ShowError("Quota cap must be a positive number in GB (or leave blank).");
+                return;
+            }
+            quotaBytes = (long)Math.Round(gb * 1024d * 1024d * 1024d);
+        }
+
+        var remoteName = NextRemoteName("s3");
+        var req = new S3Connector.Request(
+            remoteName,
+            presetId,
+            bucket,
+            accessKey,
+            secretKey,
+            string.IsNullOrWhiteSpace(endpoint) ? null : endpoint,
+            string.IsNullOrWhiteSpace(region) ? null : region,
+            S3ForcePathStyleBox.IsChecked == true,
+            ReadOnlyBox.IsChecked == true,
+            quotaBytes);
+
+        await RunActionAsync("s3", req.RemoteName, req.ReadOnlyScope, async (progress, ct) =>
+        {
+            await _host.S3.ConnectAsync(_host.Rclone!, req, progress, ct);
+            _host.Settings.S3Accounts[req.RemoteName] = new S3AccountMeta
+            {
+                Provider = presetId,
+                Bucket = bucket.Trim().Trim('/'),
+                Endpoint = string.IsNullOrWhiteSpace(endpoint) ? null : endpoint,
+                Region = string.IsNullOrWhiteSpace(region) ? null : region,
+                QuotaBytes = quotaBytes
+            };
+            _host.SaveSettings();
+        });
+        if (DialogResult == true) S3SecretKeyBox.Clear();
+    }
+
     private async Task RunActionAsync(string provider, string remoteName, bool readOnly, Func<IProgress<string>, CancellationToken, Task> action)
     {
         if (_busy) return;
@@ -276,7 +338,7 @@ public partial class ConnectDriveWindow : Window
 
     private void SetButtonsEnabled(bool enabled)
     {
-        QuickButton.IsEnabled = ConnectButton.IsEnabled = OneDriveQuickButton.IsEnabled = WebDavConnectButton.IsEnabled = enabled;
+        QuickButton.IsEnabled = ConnectButton.IsEnabled = OneDriveQuickButton.IsEnabled = WebDavConnectButton.IsEnabled = S3ConnectButton.IsEnabled = enabled;
     }
 
     private void ShowError(string text)

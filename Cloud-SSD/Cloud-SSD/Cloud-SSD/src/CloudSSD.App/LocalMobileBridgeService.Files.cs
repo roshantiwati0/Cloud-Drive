@@ -133,7 +133,7 @@ public sealed partial class LocalMobileBridgeService
 
         var route = path.ToLowerInvariant();
         bool read = route is "/api/fs/roots" or "/api/fs/list" or "/api/fs/stat" or "/api/fs/read" or "/api/backup/index"
-            or "/api/fs/thumb" or "/api/fs/search" or "/api/fs/usage";
+            or "/api/fs/thumb" or "/api/fs/search" or "/api/fs/usage" or "/api/fs/batch-zip";
         if (!read && method != "POST")
         {
             await SendJsonAsync(stream, 405, "Method Not Allowed", new { error = "Use POST." }, ct);
@@ -150,6 +150,11 @@ public sealed partial class LocalMobileBridgeService
             if (route == "/api/fs/thumb")
             {
                 await FsThumbAsync(q, stream, ct);
+                return true;
+            }
+            if (route == "/api/fs/batch-zip")
+            {
+                await HandleFsBatchZipAsync(q, headers, stream, clientIp, ct);
                 return true;
             }
             object? result = route switch
@@ -531,7 +536,7 @@ public sealed partial class LocalMobileBridgeService
                 while (saved < limit)
                 {
                     int read;
-                    try { read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - saved)), ct); }
+                    try { read = await ReadUploadBodyAsync(body, buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - saved)), ct); }
                     catch (Exception e) when (e is IOException or InvalidDataException) { break; } // the phone went away mid-upload
                     if (read == 0) break;
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);

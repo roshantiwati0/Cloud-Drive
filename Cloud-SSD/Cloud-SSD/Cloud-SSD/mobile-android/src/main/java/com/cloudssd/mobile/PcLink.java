@@ -233,6 +233,10 @@ final class PcLink {
         final List<String> urls = new ArrayList<>();
         for (String url : candidates(c, net.optBoolean("direct", true))) if (!isDown(url)) urls.add(url);
         String found = firstThatIsOurs(urls, pcId, deviceId, token);
+        // No address we know answers, but there is a link without the internet (Wi-Fi, this phone's hotspot, a cable):
+        // the PC is probably there under a new address. Look for it on that link instead of giving up (which used to
+        // send the file over mobile data to Google Drive, or leave it waiting until the app was opened).
+        if (found.isEmpty() && net.optBoolean("direct", false)) found = findOnLinks(c, key, pcId, deviceId, token);
         if (found.isEmpty()) return "";
         synchronized (lock) {
             verifiedUrl = found;
@@ -241,6 +245,72 @@ final class PcLink {
         }
         prefs(c).edit().putString("server", found).apply();
         return found;
+    }
+
+    private static final Object scanLock = new Object();
+    /** A link is searched again at most this often. */
+    private static final long SCAN_AGAIN_MS = 60_000;
+    private static String scannedNet = "";
+    private static long scannedAt;
+
+    /**
+     * Looks for the paired PC on this phone's direct links and remembers the address it answers on. Only a PC that
+     * proves itself (its id, and the challenge when this phone knows its own id there) counts; "" when none does.
+     */
+    private static String findOnLinks(Context c, String netKey, String pcId, String deviceId, String token) {
+        // Without the PC's id nothing could tell our PC from another one that runs the app on the same network.
+        if (pcId.isEmpty()) return "";
+        synchronized (scanLock) {
+            synchronized (lock) {
+                // Another transfer searched while this one waited: use what it found.
+                if (!verifiedUrl.isEmpty() && netKey.equals(verifiedNet) && SystemClock.elapsedRealtime() - verifiedAt < VERIFIED_MS && !isDown(verifiedUrl))
+                    return verifiedUrl;
+                long now = SystemClock.elapsedRealtime();
+                if (netKey.equals(scannedNet) && scannedAt != 0 && now - scannedAt < SCAN_AGAIN_MS) return "";
+                scannedNet = netKey;
+                scannedAt = now;
+            }
+            int port = portOf(prefs(c).getString("server_lan", prefs(c).getString("server", "")));
+            List<String> urls = new ArrayList<>();
+            for (String host : LinkScanner.listening(port)) urls.add("http://" + host + ":" + port);
+            String found = firstThatIsOurs(urls, pcId, deviceId, token);
+            if (found.isEmpty()) return "";
+            remember(c, found);
+            synchronized (lock) {
+                verifiedUrl = found;
+                verifiedNet = netKey;
+                verifiedAt = SystemClock.elapsedRealtime();
+            }
+            return found;
+        }
+    }
+
+    /** 8090 for "http://192.168.1.5:8090" (and for an address without a port). */
+    static int portOf(String url) {
+        try {
+            String u = url.replaceFirst("^https?://", "");
+            int slash = u.indexOf('/');
+            if (slash >= 0) u = u.substring(0, slash);
+            int colon = u.lastIndexOf(':');
+            int p = colon > 0 ? Integer.parseInt(u.substring(colon + 1)) : 8090;
+            return p > 0 && p < 65536 ? p : 8090;
+        } catch (Exception e) {
+            return 8090;
+        }
+    }
+
+    /** Keeps an address found on a link among the PC's direct addresses (newest first, a handful at most). */
+    private static void remember(Context c, String url) {
+        try {
+            JSONArray old = new JSONArray(prefs(c).getString("server_direct", "[]"));
+            JSONArray next = new JSONArray().put(url);
+            for (int i = 0; i < old.length() && next.length() < 8; i++) {
+                String u = strip(old.optString(i, ""));
+                if (!u.isEmpty() && !u.equals(url)) next.put(u);
+            }
+            prefs(c).edit().putString("server_direct", next.toString()).apply();
+        } catch (JSONException ignored) {
+        }
     }
 
     private static final java.util.concurrent.ExecutorService PROBES = java.util.concurrent.Executors.newCachedThreadPool(r -> {

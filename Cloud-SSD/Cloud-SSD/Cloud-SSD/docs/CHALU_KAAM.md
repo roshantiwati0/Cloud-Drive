@@ -924,3 +924,31 @@ Plan: `%USERPROFILE%\.claude\plans\mujhepure-app-ko-offilerakna-shimmering-wave.
 - Baaki: PC restart -> app chalu -> APK build + phone par install -> asli 2 GB jaanch (plan ki "Jaanch") -> `backup.ps1 complete` + `validate` -> `docs\CLAUDE.md` entry.
 
 **OFFLINE-XFER, 26 Nov 08:05:** Android tools aa gaye (%USERPROFILE%\Android-tools), APK bana (.work\apk\Cloud-SSD-Mobile.apk, copy Downloads\Cloud-SSD-Mobile-naya.apk), atka app khud hata, app 07:57 se naye build par chal raha hai, APK ka offer phone ko bheja (cpx send). Baaki: user phone par accept + install kare -> asli badi file ki jaanch -> backup complete. Poora byora docs\CLAUDE.md mein.
+
+---
+
+## Kaam: 9Drive Features Integration (5 Modules + Virtual Phone E2E + Build & Install) (Antigravity) - COMPLETE
+
+- **Kab:** 03 Dec 2026 14:48 - 04 Dec 2026 01:24 IST · TASK-ANTIGRAVITY-9DRIVE-1 · backup `backup\2026-12-03_1448_9drive-features-suite` (APPROVED: 708/708 C# + 48/48 JS + Virtual Phone E2E pass, 0 warnings/errors)
+- **Bana:**
+  1. Upload Routing (`mfs`, `lus`, `ff`, `rand`) + Priority Order + color-coded Storage Quota Bars (Desktop, Mobile PWA `#cloud-modal`, Bridge `/api/storage/quota` & `/api/storage/routing`).
+  2. Native S3 / Cloudflare R2 / MinIO / B2 / Wasabi (`S3Connector.cs` + `ConnectDriveWindow` 4th tab + bucket union mounting + optional quota cap).
+  3. Share Links Manager + Built-in Web Viewer (`/v/{id}` & `/v/{id}/embed` HTML5 preview, `?inline=1` & `?dl=1`, Desktop `ShareLinkWindow`, Mobile `fs.js` Share link sheet).
+  4. Desktop `SsdFilesView` upgrade (Search + deep search + type filter + New Folder / Rename / Move / Delete / Download ZIP / Details bar) + Mobile `ZIP` multi-select + `/api/fs/batch-zip` + extended search + `/api/activity/logs` + `/api/trash/*`.
+  5. Developer Upload API (`POST /api/v1/uploads` streaming to `.cssd-part` + `cssd_live_` SHA-256 `ApiKeyStore`) + 1-click Config `.zip` Export/Restore (`ConfigBackupService`) + Settings UI cards + CLI (`cpx quota`, `routing`, `share`, `apikeys`).
+- **Installed build:** v0.9.0 built (`dist\` & `releases\`, `Cloud-SSD-0.9.0-setup.exe` 70.8 MB), `%LOCALAPPDATA%\Programs\Cloud-SSD\` mein installed aur chalu.
+- **Note:** Purane `TASK-CLAUDE-APPS` / `TASK-CLAUDE-OFFLINE-XFER` ki uncommitted files chhedi nahi gayin; sirf apni 44 files `complete\` mein band ki gayin. Git push nahi kiya.
+
+---
+
+## Kaam: Hidden Dependencies + Self-Repair + GitHub Plugin-Gated Updater (Antigravity) - COMPLETE
+
+- **Kab:** 04 Dec 2026 02:19 - 02:45 IST · TASK-ANTIGRAVITY-UPDATER-1 · backup `backup\2026-12-04_0219_hidden-deps-and-github-updater` (APPROVED: 714/714 C#, 0 warnings/errors)
+- **Bana:**
+  1. **Hidden Dependencies (`ARPSYSTEMCOMPONENT=1` + `SystemComponent=1`):** `installer\CloudSSD.iss`, `Install-CloudSSD.ps1`, `WinFspSetup.cs`, `TailscaleSetup.cs` — WinFsp aur Tailscale silently install hokar Windows Installed Apps se hide rehte hain.
+  2. **Self-Repair (`DependencyRepairService.cs` + `DiagnosticsView.xaml`):** Agar `rclone.exe`, `WinFsp` ya `VC++ x64` delete ho jaye to app startup par (`AppHost`) ya Diagnostics → "Repair Missing Components" / `cpx deps --repair` se SHA-256 / Authenticode verify karke khud restore karta hai.
+  3. **GitHub Plugin-Gated Updater (`GitHubUpdateService.cs` + `SettingsView.xaml` + `UpdateCli.cs`):**
+     - `RequirePluginConnection = true` (default): jab tak Settings → GitHub Plugin me GitHub connect na ho, updates **Locked** rehte hain.
+     - **Private + Public Repo Support:** Token (DPAPI encrypted) ya OAuth Device Flow se private `allproject121/Cloud-Drive` ke Releases / `update-manifest.json` bhi download hote hain; gate off karne par normal public repo mode bhi chalta hai.
+     - SHA-256 + PE/ZIP header check ke baad safe drive unmount + silent update + auto-relaunch.
+- **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 96.1 MB, `Cloud-SSD-0.9.0-setup.exe` 70.9 MB, `update-manifest.json` updated). Git push nahi kiya.

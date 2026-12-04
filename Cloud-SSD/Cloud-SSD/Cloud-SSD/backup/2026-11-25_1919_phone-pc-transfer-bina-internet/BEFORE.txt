@@ -1,0 +1,9 @@
+﻿Work: phone-pc-transfer-bina-internet
+Agent: Claude
+TaskId: TASK-CLAUDE-OFFLINE-XFER
+Source as it was before the work started: 668 files, 13.5 MB.
+Taken: 2026-11-25 19:19
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-11-25_1919_phone-pc-transfer-bina-internet"
+and write complete\README.md.

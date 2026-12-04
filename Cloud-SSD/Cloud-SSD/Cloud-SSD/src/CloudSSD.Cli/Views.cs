@@ -331,8 +331,15 @@ public static class Views
             Ansi.Gray($"{Ansi.Sep}last {(s.SmartOffload.LastOffloadTime is { } t ? Ago(t, DateTimeOffset.Now) : "never")}{Ansi.Sep}{ByteSize.Format(s.SmartOffload.TotalBytesOffloaded)} moved so far"));
     }
 
-    public static async Task<int> Deps(TextWriter o, AppPaths paths)
+    public static async Task<int> Deps(TextWriter o, AppPaths paths, bool repair = false)
     {
+        if (repair)
+        {
+            await using var host = AppHost.Create(paths);
+            var report = await host.Repair.RepairAllMissingAsync(host);
+            foreach (var a in report.Actions) o.WriteLine(Ansi.Green(Ansi.Tick) + " " + a);
+            foreach (var e in report.Errors) o.WriteLine(Ansi.Yellow("!") + " " + e);
+        }
         var settings = Settings(paths);
         var rclone = await RcloneLocator.LocateAsync(settings.RclonePathOverride, paths.DataRoot);
         foreach (var d in DependencyChecker.CheckAll(rclone?.Path, rclone?.Version, paths.CacheRootFor(settings), settings.Cache.MinFreeSpaceBytes))

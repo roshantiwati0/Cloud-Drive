@@ -1,0 +1,32 @@
+﻿Work finished: 2026-12-04 02:48
+
+NEW files (5):
+  src\CloudSSD.App\DependencyRepairService.cs
+  src\CloudSSD.App\GitHubUpdateService.cs
+  src\CloudSSD.Cli\UpdateCli.cs
+  tests\CloudSSD.Tests\GitHubUpdateAndDepsTests.cs
+  update-manifest.json
+
+CHANGED files (17):
+  docs\antigravity.md
+  docs\CHALU_KAAM.md
+  installer\build-release.ps1
+  installer\CloudSSD.iss
+  installer\Install-CloudSSD.ps1
+  src\CloudSSD.App\AppHost.cs
+  src\CloudSSD.App\TailscaleSetup.cs
+  src\CloudSSD.App\WinFspSetup.cs
+  src\CloudSSD.Cli\Commands.cs
+  src\CloudSSD.Cli\Program.cs
+  src\CloudSSD.Cli\Views.cs
+  src\CloudSSD.Core\Settings.cs
+  src\CloudSSD.Desktop\MainWindow.xaml.cs
+  src\CloudSSD.Desktop\ViewModels\ConfigViewModels.cs
+  src\CloudSSD.Desktop\Views\DiagnosticsView.xaml
+  src\CloudSSD.Desktop\Views\SettingsView.xaml
+  src\CloudSSD.Desktop\WinFspOffer.cs
+
+REMOVED files (0):
+
+The finished version of every new and changed file is in complete\files\ (same path as in the project).
+To go back to how it was: copy the same paths from before\ over the project, and delete the NEW files.

@@ -65,6 +65,34 @@ begin
             FileExists(ExpandConstant('{commonpf64}\WinFsp\bin\winfsp-x64.dll'));
 end;
 
+{ Hide internal dependency entries (like WinFsp) from Windows "Installed apps" so they behave as part of Cloud-SSD. }
+procedure HideUninstallByPrefix(const NamePrefix: String);
+var
+  Roots: array[0..1] of Integer;
+  SubKeys: TArrayOfString;
+  R, I: Integer;
+  BaseKey, SubKey, Disp: String;
+begin
+  Roots[0] := HKLM64;
+  Roots[1] := HKLM32;
+  BaseKey := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
+  for R := 0 to 1 do
+  begin
+    if RegGetSubkeyNames(Roots[R], BaseKey, SubKeys) then
+    begin
+      for I := 0 to GetArrayLength(SubKeys) - 1 do
+      begin
+        SubKey := BaseKey + '\' + SubKeys[I];
+        if RegQueryStringValue(Roots[R], SubKey, 'DisplayName', Disp) then
+        begin
+          if Pos(Lowercase(NamePrefix), Lowercase(Disp)) = 1 then
+            RegWriteDWordValue(Roots[R], SubKey, 'SystemComponent', 1);
+        end;
+      end;
+    end;
+  end;
+end;
+
 { Name of a Cloud-SSD process (app, cpx CLI or a mounted drive's rclone) running from Dir, or '' if none. }
 function RunningFrom(const Dir: String): String;
 var
@@ -164,21 +192,26 @@ var
   Code: Integer;
   Msi: String;
 begin
-  WizardForm.StatusLabel.Caption := 'Installing WinFsp (needed for the virtual drive) - please approve the Windows prompt...';
+  WizardForm.StatusLabel.Caption := 'Configuring Cloud-SSD internal virtual drive driver - please approve the Windows prompt...';
   ExtractTemporaryFile('winfsp.msi');
   Msi := ExpandConstant('{tmp}\winfsp.msi');
-  if not ShellExec('runas', 'msiexec.exe', '/i "' + Msi + '" /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code) then
+  if not ShellExec('runas', 'msiexec.exe', '/i "' + Msi + '" /qn /norestart ARPSYSTEMCOMPONENT=1', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Code := -1;
+  HideUninstallByPrefix('WinFsp');
   if (Code <> 0) and (Code <> 3010) and not WinFspInstalled() then
-    MsgBox('WinFsp was not installed (it needs administrator approval).' + #13#10#13#10 +
-           'Cloud-SSD is installed, but cloud drives cannot be mounted until WinFsp is installed. ' +
-           'Run this setup again, or install WinFsp from https://winfsp.dev/rel/', mbInformation, MB_OK);
+    MsgBox('Internal virtual drive driver (WinFsp) could not be configured (it needs administrator approval).' + #13#10#13#10 +
+           'Cloud-SSD is installed, and will offer to repair this component automatically when you open it.', mbInformation, MB_OK);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not WinFspInstalled() then
-    InstallWinFsp();
+  if CurStep = ssPostInstall then
+  begin
+    if not WinFspInstalled() then
+      InstallWinFsp()
+    else
+      HideUninstallByPrefix('WinFsp');
+  end;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
@@ -186,9 +219,9 @@ begin
   Result := MemoDirInfo + NewLine + NewLine;
   if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
   if WinFspInstalled() then
-    Result := Result + 'WinFsp (virtual drive driver): already installed'
+    Result := Result + 'Internal virtual drive component: already configured (hidden inside Cloud-SSD)'
   else
-    Result := Result + 'WinFsp (virtual drive driver): will be installed - Windows asks for permission once';
+    Result := Result + 'Internal virtual drive component: will be installed silently inside Cloud-SSD (Windows asks permission once)';
 end;
 
 function InitializeUninstall(): Boolean;

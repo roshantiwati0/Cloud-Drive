@@ -6,6 +6,7 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                 <Button Style="{StaticResource Primary}" Content="Export sanitized report…" Command="{Binding ExportCommand}" />
                 <Button Content="Open log folder" Command="{Binding OpenLogsCommand}" />
+                <Button Content="Repair Missing Components" Command="{Binding RepairDependenciesCommand}" />
                 <Button Content="Refresh" Command="{Binding RefreshCommand}" />
             </StackPanel>
             <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" Margin="0,0,0,12" />

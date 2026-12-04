@@ -344,7 +344,11 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
                 }
                 else if (path.StartsWith("/s/", StringComparison.Ordinal) && method == "GET")
                 {
-                    await HandleShareLinkAsync(path, route, headers, networkStream, clientIp, ct);
+                    await HandleShareLinkAsync(path, queryParams, route, headers, networkStream, clientIp, ct);
+                }
+                else if (path.StartsWith("/v/", StringComparison.Ordinal) && method == "GET")
+                {
+                    await HandleShareViewerAsync(path, route, networkStream, ct);
                 }
                 else
                 {
@@ -427,6 +431,16 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
             return;
         }
 
+        // Phone APK update metadata (served alongside /cloudssd.apk without a pairing token).
+        if (path.Equals("/api/mobile/version", StringComparison.OrdinalIgnoreCase))
+        {
+            await SendJsonAsync(stream, 200, "OK", GetMobileApkVersionInfo(), ct);
+            return;
+        }
+
+        // External developer upload API: authenticates via Bearer cssd_live_ token or paired device upload permission.
+        if (await TryHandlePublicUploadRouteAsync(method, path, queryParams, headers, stream, clientIp, token, caller, ct)) return;
+
         if (caller is null)
         {
             await SendJsonAsync(stream, 401, "Unauthorized", new { error = "Unauthorized. Please scan the QR code to pair your device." }, ct);
@@ -473,6 +487,21 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
 
         // Gemini AI assistant routes (/api/gemini/*)
         if (await TryHandleGeminiRouteAsync(method, path, queryParams, headers, stream, ct)) return;
+
+        // Multi-cloud quota & upload routing routes (/api/storage/quota, /api/storage/routing)
+        if (await TryHandleStorageRouteAsync(method, path, queryParams, headers, stream, caller, ct)) return;
+
+        // Public share links manager routes (/api/links, /api/links/create, /api/links/revoke)
+        if (await TryHandleLinksRouteAsync(method, path, queryParams, headers, stream, ct)) return;
+
+        // Activity log & Trash manager routes (/api/activity/logs, /api/trash/*)
+        if (await TryHandleActivityTrashRouteAsync(method, path, queryParams, headers, stream, ct)) return;
+
+        // 9Drive workspace metadata routes (/api/workspace/*)
+        if (await TryHandleWorkspaceRouteAsync(method, path, queryParams, headers, stream, ct)) return;
+
+        // Developer API keys & config backup routes (/api/keys*, /api/config/backup)
+        if (await TryHandlePublicKeysAndConfigRouteAsync(method, path, queryParams, headers, stream, ct)) return;
 
         // Routes added for the newer phone app; the list below is the original set.
         if (await TryHandleExtraRouteAsync(method, path, queryParams, headers, stream, clientIp, ct)) return;
@@ -831,6 +860,7 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
             port = Port,
             isPaired,
             activeGame,
+            mobileApp = GetMobileApkVersionInfo(),
             gameRunning = activeGame != null,
             stats = new
             {
@@ -1535,7 +1565,7 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
             byte[] buffer = new byte[64 * 1024];
             while (savedSize < limit)
             {
-                int read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - savedSize)), ct);
+                int read = await ReadUploadBodyAsync(body, buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - savedSize)), ct);
                 if (read == 0) break;
                 await destFile.WriteAsync(buffer.AsMemory(0, read), ct);
                 savedSize += read;
@@ -1765,9 +1795,38 @@ public sealed partial class LocalMobileBridgeService : IAsyncDisposable
         await SendResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(resp), ct);
     }
 
+    private static object GetMobileApkVersionInfo()
+    {
+        try
+        {
+            string baseDir = Path.Combine(AppPaths.AppDirectory, "wwwroot", "mobile");
+            if (!Directory.Exists(baseDir)) baseDir = Path.Combine(AppContext.BaseDirectory, "wwwroot", "mobile");
+            string apkPath = Path.Combine(baseDir, "cloudssd.apk");
+            string metaPath = Path.Combine(baseDir, "apk-version.json");
+            long size = File.Exists(apkPath) ? new FileInfo(apkPath).Length : 0;
+            int versionCode = 0;
+            string versionName = "0.12.0";
+            string sha256 = "";
+            if (File.Exists(metaPath))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(metaPath));
+                var r = doc.RootElement;
+                if (r.TryGetProperty("versionCode", out var vc) && vc.TryGetInt32(out var vci)) versionCode = vci;
+                if (r.TryGetProperty("versionName", out var vn)) versionName = vn.GetString() ?? versionName;
+                if (r.TryGetProperty("sha256", out var sh)) sha256 = sh.GetString() ?? "";
+            }
+            return new { available = size > 0, versionCode, versionName, sizeBytes = size, sha256, apkUrl = "/cloudssd.apk" };
+        }
+        catch
+        {
+            return new { available = false, versionCode = 0, versionName = "", sizeBytes = 0L, sha256 = "", apkUrl = "/cloudssd.apk" };
+        }
+    }
+
     private async Task HandleStaticRouteAsync(string path, NetworkStream stream, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(path) || path == "/") path = "/index.html";
+        if (path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase)) path = "/icon-192.svg";
         path = path.TrimStart('/');
 
         // Resolve file from wwwroot/mobile

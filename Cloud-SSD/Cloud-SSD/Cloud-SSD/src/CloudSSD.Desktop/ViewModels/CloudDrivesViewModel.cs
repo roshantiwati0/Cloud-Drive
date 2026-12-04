@@ -128,6 +128,41 @@ public sealed partial class CloudDrivesViewModel : PageViewModel
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowKeyNotice))] private string _sharedKeyNotice = "";
     public bool ShowKeyNotice => SharedKeyNotice.Length > 0;
 
+    public IReadOnlyList<UploadRoutingOption> RoutingModes => UploadRoutingModes.All;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedRoutingDescription))]
+    [NotifyPropertyChangedFor(nameof(IsPriorityRouting))]
+    private UploadRoutingOption? _selectedRoutingMode;
+    public string SelectedRoutingDescription => SelectedRoutingMode?.Description ?? "";
+    public bool IsPriorityRouting => SelectedRoutingMode?.Mode == UploadRoutingModes.PriorityOrder;
+
+    [ObservableProperty] private bool _hasTotalQuota;
+    [ObservableProperty] private string _totalQuotaSummary = "";
+    [ObservableProperty] private double _totalQuotaPercent;
+    [ObservableProperty] private string _totalQuotaTone = "muted";
+
+    [ObservableProperty] private string _quotaTotalText = "—";
+    [ObservableProperty] private string _quotaUsedText = "—";
+    [ObservableProperty] private string _quotaFreeText = "—";
+    [ObservableProperty] private string _quotaAccountsCountText = "0";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(AutoRefreshLabel))] private bool _autoRefreshOn;
+    public string AutoRefreshLabel => AutoRefreshOn ? "Auto-refresh On" : "Auto-refresh Off";
+    private System.Threading.Timer? _autoQuotaTimer;
+
+    [RelayCommand]
+    private void ToggleAutoRefresh()
+    {
+        AutoRefreshOn = !AutoRefreshOn;
+        _autoQuotaTimer?.Dispose();
+        _autoQuotaTimer = null;
+        if (AutoRefreshOn)
+        {
+            _autoQuotaTimer = new System.Threading.Timer(_ =>
+                Ui(() => { if (Host.Remotes.Count > 0) _ = Host.RefreshAccountsAsync(); }),
+                null, TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(35));
+        }
+    }
+
     /// <summary>
     /// True = what you read is kept on this PC, so opening the same archive again is instant (fast browsing).
     /// False = nothing is kept; every open goes to the cloud again.
@@ -176,6 +211,30 @@ public sealed partial class CloudDrivesViewModel : PageViewModel
     {
         var shared = Host.SharedClientRemotes;
         Accounts.ReplaceWith(AccountText.Rows(Host));
+        var activeMode = UploadRoutingModes.Normalize(Host.Settings.UploadRouting.Mode);
+        SelectedRoutingMode = RoutingModes.FirstOrDefault(o => o.Mode == activeMode) ?? RoutingModes[0];
+        if (AccountText.Totals(Host) is { } tot && tot.Total > 0)
+        {
+            HasTotalQuota = true;
+            TotalQuotaPercent = Math.Round(Math.Clamp(tot.Used * 100.0 / tot.Total, 0, 100), 1);
+            TotalQuotaTone = TotalQuotaPercent >= 90 ? "error" : TotalQuotaPercent >= 70 ? "warn" : "ok";
+            TotalQuotaSummary = $"{ByteSize.Format(tot.Used)} used of {ByteSize.Format(tot.Total)} across {tot.Accounts} account(s) ({TotalQuotaPercent:0.#}%)";
+            QuotaTotalText = ByteSize.Format(tot.Total);
+            QuotaUsedText = ByteSize.Format(tot.Used);
+            QuotaFreeText = ByteSize.Format(Math.Max(0, tot.Total - tot.Used));
+            QuotaAccountsCountText = tot.Accounts.ToString();
+        }
+        else
+        {
+            HasTotalQuota = false;
+            TotalQuotaSummary = "";
+            TotalQuotaPercent = 0;
+            TotalQuotaTone = "muted";
+            QuotaTotalText = "—";
+            QuotaUsedText = "—";
+            QuotaFreeText = "—";
+            QuotaAccountsCountText = Accounts.Count.ToString();
+        }
         FastBrowsing = !Host.Settings.Cache.VfsCacheMode.Equals("writes", StringComparison.OrdinalIgnoreCase);
         UpdateHybrid();
         SharedKeyNotice = shared.Count == 0 ? "" :
@@ -455,8 +514,45 @@ public sealed partial class CloudDrivesViewModel : PageViewModel
         await RunAsync(async () =>
         {
             await Host.RcloneConfig.DeleteRemoteAsync(rclone, a.Remote);
+            if (Host.Settings.S3Accounts.Remove(a.Remote)) Host.SaveSettings();
             await Host.SyncStandardDrivesAsync();
         }, $"{a.Title} disconnected.");
+        OnStateChanged();
+    }
+
+    [RelayCommand]
+    private async Task RefreshQuota()
+    {
+        await RunAsync(() => Host.RefreshAccountsAsync(CancellationToken.None, TimeSpan.Zero), "Cloud storage quotas refreshed.");
+        OnStateChanged();
+    }
+
+    [RelayCommand]
+    private async Task ApplyRouting()
+    {
+        var mode = SelectedRoutingMode?.Mode ?? UploadRoutingModes.MostFreeSpace;
+        await RunAsync(() => Host.SetUploadRoutingAsync(mode), $"Upload routing set to {SelectedRoutingMode?.Title ?? mode}.");
+        OnStateChanged();
+    }
+
+    [RelayCommand]
+    private Task MoveAccountUp(AccountRow? a) => MoveAccountPriorityAsync(a, -1);
+
+    [RelayCommand]
+    private Task MoveAccountDown(AccountRow? a) => MoveAccountPriorityAsync(a, 1);
+
+    private async Task MoveAccountPriorityAsync(AccountRow? a, int delta)
+    {
+        if (a is null) return;
+        var list = Accounts.Select(x => x.Remote).ToList();
+        var idx = list.FindIndex(r => string.Equals(r, a.Remote, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0) return;
+        var next = Math.Clamp(idx + delta, 0, list.Count - 1);
+        if (next == idx) return;
+        var item = list[idx];
+        list.RemoveAt(idx);
+        list.Insert(next, item);
+        await RunAsync(() => Host.SetUploadRoutingAsync(Host.Settings.UploadRouting.Mode, list), $"{a.Title} priority updated.");
         OnStateChanged();
     }
 }

@@ -35,6 +35,20 @@ public class MobileBridgeResumeTests
             await tcp.GetStream().WriteAsync(partial);
             await Task.Delay(300);
         }
+
+        /// <summary>
+        /// Sends headers and only part of the body and then says nothing more, with the connection left open: a phone
+        /// that walked out of range (or whose hotspot restarted) looks like this to the PC. The caller closes it.
+        /// </summary>
+        public async Task<TcpClient> Stall(string url, long contentLength, byte[] partial)
+        {
+            var tcp = new TcpClient();
+            await tcp.ConnectAsync(IPAddress.Loopback, Port);
+            var head = $"POST {url} HTTP/1.1\r\nHost: 127.0.0.1:{Port}\r\nX-Pairing-Token: {Token}\r\nContent-Length: {contentLength}\r\n\r\n";
+            await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes(head));
+            await tcp.GetStream().WriteAsync(partial);
+            return tcp;
+        }
     }
 
     private static string E(string s) => Uri.EscapeDataString(s);
@@ -104,6 +118,52 @@ public class MobileBridgeResumeTests
         Assert.Empty(Directory.GetFiles(Path.Combine(env.Host.Paths.DataRoot, "incoming")));
         Assert.Empty(Directory.GetFiles(env.Cloud, "*" + LocalMobileBridgeService.PartSuffix));
     });
+
+    [Fact]
+    public Task A_new_request_takes_over_from_one_that_went_silent() => With(async env =>
+    {
+        // The first request's connection stays open and silent (the PC cannot tell the phone is gone). The phone's
+        // retry must not wait for it, must not be told to start again, and nothing that arrived may be thrown away.
+        var data = Bytes(200_000);
+        string url = $"/api/upload?filename=big.bin&uploadId={Id}&total={data.Length}";
+        using var silent = await env.Stall(url + "&offset=0", data.Length, data[..120_000]);
+        // What the status tells is what is on disk so far (the last piece may still be on its way there).
+        long have = await WaitForOffset(env, 64_000);
+        Assert.InRange(have, 64_000, 120_000);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (status, done) = await env.Send(HttpMethod.Post, url + $"&offset={have}", new ByteArrayContent(data[(int)have..]));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(done.GetProperty("complete").GetBoolean());
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(10), $"the retry waited {sw.Elapsed.TotalSeconds:0.0} s for the silent request");
+        Assert.Equal(data, File.ReadAllBytes(Path.Combine(env.Host.Settings.MobileBridge.UploadDirectory!, "big.bin")));
+    });
+
+    [Fact]
+    public Task A_silent_upload_is_let_go_and_told_where_it_stopped() => With(async env =>
+    {
+        var data = Bytes(50_000);
+        string url = $"/api/upload?filename=quiet.bin&uploadId={Id}&total={data.Length}";
+        using var silent = await env.Stall(url + "&offset=0", data.Length, data[..20_000]);
+        // Nothing more comes: the PC ends the request by itself and answers with what it has.
+        var answer = new byte[4096];
+        var text = "";
+        using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            while (!text.Contains("\"offset\""))
+            {
+                int n = await silent.GetStream().ReadAsync(answer, limit.Token);
+                if (n == 0) break;
+                text += Encoding.UTF8.GetString(answer, 0, n);
+            }
+        Assert.StartsWith("HTTP/1.1 400", text);
+        Assert.Contains("\"offset\":20000", text);
+
+        // What arrived is kept, and the rest completes the file.
+        var (status, done) = await env.Send(HttpMethod.Post, url + "&offset=20000", new ByteArrayContent(data[20_000..]));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(done.GetProperty("complete").GetBoolean());
+        Assert.Equal(data, File.ReadAllBytes(Path.Combine(env.Host.Settings.MobileBridge.UploadDirectory!, "quiet.bin")));
+    }, bridge => bridge.UploadIdleTimeout = TimeSpan.FromMilliseconds(400));
 
     [Fact]
     public Task A_wrong_offset_gets_the_real_one() => With(async env =>

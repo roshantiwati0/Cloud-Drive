@@ -114,7 +114,15 @@ public abstract partial class PageViewModel : ObservableObject
 public sealed record KeyValueRow(string Key, string Value, string Tone = "muted");
 
 /// <summary>A connected account as shown to the user: its real Gmail address (Title) instead of the internal remote name.</summary>
-public sealed record AccountRow(string Remote, string Title, string Detail, string Tone = "");
+public sealed record AccountRow(
+    string Remote,
+    string Title,
+    string Detail,
+    string Tone = "",
+    double UsedPercent = 0,
+    bool HasQuota = false,
+    string QuotaLabel = "",
+    string ProgressTone = "muted");
 
 public static class AccountText
 {
@@ -122,17 +130,34 @@ public static class AccountText
     public static IEnumerable<AccountRow> Rows(AppHost host)
     {
         var shared = host.SharedClientRemotes;
+        var reals = host.Remotes.Where(r => !AppHost.IsGeneratedType(r.Type) && r.Type != "").ToList();
+        var orderedNames = UploadRoutingSettings.OrderRemotes(reals.Select(r => r.Name).ToList(), host.Settings.UploadRouting);
+        var byName = reals.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
+
         // Only real sign-ins, each once: the generated remotes behind the two standard drives are not accounts.
-        foreach (var r in host.Remotes.Where(r => !AppHost.IsGeneratedType(r.Type) && r.Type != ""))
+        int priority = 1;
+        foreach (var name in orderedNames)
         {
+            if (!byName.TryGetValue(name, out var r)) continue;
             var info = host.Accounts.GetValueOrDefault(r.Name);
             var provider = Providers.ProviderRegistry.ForBackend(r.Type)?.DisplayName ?? r.Type;
             var title = host.AccountName(r.Name);
-            var detail = Join(provider, info?.DisplayName, Storage(info),
+            var hasQuota = info?.TotalBytes is > 0 && info.UsedBytes is not null;
+            double usedPct = hasQuota ? Math.Round(Math.Clamp(info!.UsedBytes!.Value * 100.0 / info.TotalBytes!.Value, 0, 100), 1) : 0;
+            var freeText = info?.FreeBytes is { } fb ? ByteSize.Format(fb) : (hasQuota ? ByteSize.Format(Math.Max(0, info!.TotalBytes!.Value - info.UsedBytes!.Value)) : null);
+            var quotaLabel = hasQuota ? $"{usedPct:0.#}% · {freeText} free" : "";
+            var progressTone = !hasQuota ? "muted" : usedPct >= 90 ? "error" : usedPct >= 70 ? "warn" : "ok";
+            var prioTag = host.Settings.UploadRouting.Mode == UploadRoutingModes.PriorityOrder ? $"Priority #{priority}" : null;
+
+            var detail = Join(prioTag, provider, info?.DisplayName, Storage(info),
                 info is { Reachable: false } ? "sign-in not working — connect it again" : null,
                 info is null ? "checking…" : null,
                 shared.Contains(r.Name) ? "shared rclone login (retiring)" : null);
-            yield return new AccountRow(r.Name, title, detail, info is { Reachable: false } ? "error" : shared.Contains(r.Name) ? "warn" : "");
+            yield return new AccountRow(
+                r.Name, title, detail,
+                info is { Reachable: false } ? "error" : shared.Contains(r.Name) ? "warn" : "",
+                usedPct, hasQuota, quotaLabel, progressTone);
+            priority++;
         }
     }
 

@@ -63,7 +63,15 @@ public sealed partial class LocalMobileBridgeService
         || path.Equals("/api/drives/mount", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/api/drives/unmount", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/api/cli/", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/api/gemini/", StringComparison.OrdinalIgnoreCase);
+        || path.StartsWith("/api/gemini/", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/storage/quota", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/storage/routing", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/links", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/keys", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/config/backup", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/activity/logs", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/workspace/", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/trash/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Routes only the terminal may use. /api/cli/send?device=&lt;id or name&gt;&amp;path=&lt;path&gt;[|&lt;path&gt;…] offers files on this

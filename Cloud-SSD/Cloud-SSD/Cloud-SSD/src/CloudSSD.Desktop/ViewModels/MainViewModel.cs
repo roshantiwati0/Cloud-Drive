@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CloudSSD.App;
 using CloudSSD.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -60,6 +60,126 @@ public sealed partial class MainViewModel : ObservableObject
         NotificationCenter.Opener = OpenTarget;
         NotificationCenter.Changed += () => Ui(() => UnreadCount = NotificationCenter.Unread);
         UnreadCount = NotificationCenter.Unread;
+        ThemeManager.ThemeChanged += () => Ui(() =>
+        {
+            OnPropertyChanged(nameof(ThemeToggleGlyph));
+            OnPropertyChanged(nameof(ThemeToggleTooltip));
+        });
+        host.Workspace.Changed += () => Ui(RefreshWorkspaceStats);
+        RefreshWorkspaceStats();
+        _ = RefreshBreakdownAsync();
+    }
+
+    public string PcName => Environment.MachineName;
+    public string PcInitial => string.IsNullOrWhiteSpace(PcName) ? "C" : PcName[..1].ToUpperInvariant();
+    public string ThemeToggleGlyph => ThemeManager.IsDark ? "\uE706" : "\uE708";
+    public string ThemeToggleTooltip => ThemeManager.IsDark ? "Switch to Light Look" : "Switch to Dark Look";
+
+    [ObservableProperty] private string _breakdownPhoto = "0 B";
+    [ObservableProperty] private string _breakdownVideo = "0 B";
+    [ObservableProperty] private string _breakdownDocument = "0 B";
+    [ObservableProperty] private string _breakdownFree = "—";
+    [ObservableProperty] private string _breakdownUsedText = "0 B used";
+    [ObservableProperty] private string _breakdownTotalText = "—";
+    [ObservableProperty] private double _breakdownFraction;
+    [ObservableProperty] private string _connectedAccountsText = "0 Connected";
+    [ObservableProperty] private string _workspaceAccountsList = "No accounts connected yet.";
+
+    [ObservableProperty] private string _headerSearchQuery = "";
+    [ObservableProperty] private bool _filtersOpen;
+    [ObservableProperty] private int _filterKindIndex;
+    [ObservableProperty] private string _filterMinMb = "";
+    [ObservableProperty] private string _filterMaxMb = "";
+
+    public event Action<string, string?, long?, long?>? HeaderSearchRequested;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ToggleTheme() => ThemeManager.ToggleLightDark();
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ToggleFilters() => FiltersOpen = !FiltersOpen;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ApplyHeaderSearch()
+    {
+        FiltersOpen = false;
+        string? kind = FilterKindIndex switch
+        {
+            1 => "photos",
+            2 => "videos",
+            3 => "docs",
+            4 => "apps",
+            _ => null
+        };
+        long? minB = double.TryParse(FilterMinMb, out var mn) && mn > 0 ? (long)(mn * ByteSize.MiB) : null;
+        long? maxB = double.TryParse(FilterMaxMb, out var mx) && mx > 0 ? (long)(mx * ByteSize.MiB) : null;
+
+        PhoneFiles.WantedDeviceId = "ssd";
+        Selected = PhoneFiles;
+        PhoneFilesRequested?.Invoke();
+        Ui(() => HeaderSearchRequested?.Invoke(HeaderSearchQuery.Trim(), kind, minB, maxB));
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ClearHeaderFilters()
+    {
+        HeaderSearchQuery = "";
+        FilterKindIndex = 0;
+        FilterMinMb = "";
+        FilterMaxMb = "";
+        FiltersOpen = false;
+        HeaderSearchRequested?.Invoke("", null, null, null);
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenWebUi()
+    {
+        try
+        {
+            var look = ThemeManager.IsDark ? "9drive-dark" : "9drive-light";
+            var pair = Uri.EscapeDataString(Host.MobileBridge.PairingLinkSecret);
+            var url = $"http://127.0.0.1:{Host.Settings.MobileBridge.Port}/?pair={pair}&look={look}";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void RefreshWorkspaceStats()
+    {
+        var realAccounts = Host.Remotes.Where(r => !AppHost.IsGeneratedType(r.Type) && !string.IsNullOrWhiteSpace(r.Type)).ToList();
+        ConnectedAccountsText = $"{realAccounts.Count} Connected";
+        WorkspaceAccountsList = realAccounts.Count == 0
+            ? "No Google Drive or S3 accounts connected yet."
+            : string.Join("\n", realAccounts.Select(r => $"• {Host.AccountName(r.Name)} ({r.Type})"));
+
+        if (AccountText.Totals(Host) is { } t)
+        {
+            long free = Math.Max(0, t.Total - t.Used);
+            BreakdownFree = ByteSize.Format(free);
+            BreakdownUsedText = $"{ByteSize.Format(t.Used)} used";
+            BreakdownTotalText = ByteSize.Format(t.Total);
+            BreakdownFraction = t.Total > 0 ? Math.Clamp((double)t.Used / t.Total, 0, 1) : 0;
+        }
+    }
+
+    private async Task RefreshBreakdownAsync()
+    {
+        try
+        {
+            await Task.Delay(1200);
+            var snap = await Host.MobileBridge.GetStorageBreakdownAsync();
+            var json = System.Text.Json.JsonSerializer.Serialize(snap);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            Ui(() =>
+            {
+                if (r.TryGetProperty("photosBytes", out var p)) BreakdownPhoto = ByteSize.Format(p.GetInt64());
+                if (r.TryGetProperty("videosBytes", out var v)) BreakdownVideo = ByteSize.Format(v.GetInt64());
+                if (r.TryGetProperty("documentsBytes", out var d)) BreakdownDocument = ByteSize.Format(d.GetInt64());
+                RefreshWorkspaceStats();
+            });
+        }
+        catch { }
     }
 
     // ---- notifications (the bell) ---------------------------------------------------------------------------------------
@@ -339,6 +459,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void UpdateStatus(EngineMetrics m)
     {
+        RefreshWorkspaceStats();
         // Real total over the connected accounts (asked from the provider), not a fixed marketing figure.
         StorageSummary = Host.Remotes.Count == 0 ? "No cloud account connected"
             : AccountText.Totals(Host) is { } t ? $"{ByteSize.Format(t.Total)} cloud · {t.Accounts} account(s)"

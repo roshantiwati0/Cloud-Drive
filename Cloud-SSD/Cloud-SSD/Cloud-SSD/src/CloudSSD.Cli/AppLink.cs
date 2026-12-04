@@ -31,9 +31,18 @@ public static class AppLink
     }
 
     public static Task<Reply> PostAsync(AppPaths paths, string pathAndQuery, TimeSpan timeout, CancellationToken ct) =>
-        PostAsync(paths, Views.Settings(paths).MobileBridge.Port, pathAndQuery, timeout, ct);
+        SendAsync(HttpMethod.Post, paths, Views.Settings(paths).MobileBridge.Port, pathAndQuery, null, timeout, ct);
 
-    internal static async Task<Reply> PostAsync(AppPaths paths, int port, string pathAndQuery, TimeSpan timeout, CancellationToken ct)
+    public static Task<Reply> GetAsync(AppPaths paths, string pathAndQuery, TimeSpan timeout, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, paths, Views.Settings(paths).MobileBridge.Port, pathAndQuery, null, timeout, ct);
+
+    public static Task<Reply> PostJsonAsync(AppPaths paths, string pathAndQuery, object body, TimeSpan timeout, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, paths, Views.Settings(paths).MobileBridge.Port, pathAndQuery, JsonSerializer.Serialize(body), timeout, ct);
+
+    internal static Task<Reply> PostAsync(AppPaths paths, int port, string pathAndQuery, TimeSpan timeout, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, paths, port, pathAndQuery, null, timeout, ct);
+
+    internal static async Task<Reply> SendAsync(HttpMethod method, AppPaths paths, int port, string pathAndQuery, string? jsonBody, TimeSpan timeout, CancellationToken ct)
     {
         var key = ReadKey(paths);
         if (key is null)
@@ -44,8 +53,9 @@ public static class AppLink
                   "then /connect, /disconnect and /send work.");
         }
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = timeout };
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}{pathAndQuery}");
+        using var request = new HttpRequestMessage(method, $"http://127.0.0.1:{port}{pathAndQuery}");
         request.Headers.Add("X-Pairing-Token", key);
+        if (jsonBody != null) request.Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json");
         try
         {
             using var response = await http.SendAsync(request, ct);

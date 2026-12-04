@@ -23,28 +23,30 @@ public static class ThemeManager
     public const string Ocean = "Ocean";
     public const string Clean = "Clean";
     public const string Midnight = "Midnight";
+    public const string NineDriveDark = "NineDriveDark";
+    public const string NineDriveLight = "NineDriveLight";
     public const string System = "System";
     // The names before the looks (theme.txt may still hold them): Light was Ocean, Dark was Midnight.
     public const string Light = "Light";
     public const string Dark = "Dark";
 
-    /// <summary>Choices shown in the sidebar, in order.</summary>
+    /// <summary>Choices shown in Customize &amp; Theme Switcher, in order.</summary>
     public static IReadOnlyList<ThemeOption> Options { get; } =
     [
-        new(Ocean, "Ocean"),
-        new(Clean, "Clean"),
-        new(Midnight, "Midnight"),
-        new(System, "Windows jaisa (System)"),
+        new(NineDriveDark, "Dark Glass"),
+        new(NineDriveLight, "Light Glass"),
     ];
 
-    /// <summary>What the user chose: Ocean, Clean, Midnight or System.</summary>
-    public static string Choice { get; private set; } = Ocean;
+    /// <summary>What the user chose: NineDriveDark, NineDriveLight, Ocean, Clean, Midnight or System.</summary>
+    public static string Choice { get; private set; } = NineDriveDark;
 
-    /// <summary>The look actually on screen (System resolved to Ocean or Midnight).</summary>
-    public static string Look { get; private set; } = Ocean;
+    /// <summary>The look actually on screen (System resolved to NineDriveLight or NineDriveDark).</summary>
+    public static string Look { get; private set; } = NineDriveDark;
 
-    /// <summary>The theme on screen is dark (Midnight).</summary>
-    public static bool IsDark { get; private set; } = false;
+    /// <summary>True when the active look is dark (Midnight or 9Drive Dark Glass).</summary>
+    public static bool IsDark { get; private set; } = true;
+
+    public static bool IsNineDrive => Look is NineDriveDark or NineDriveLight;
 
     /// <summary>The glass effect is on (and Windows can show it).</summary>
     public static bool Glass { get; private set; }
@@ -58,6 +60,7 @@ public static class ThemeManager
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cloud-SSD");
     private static readonly string ConfigPath = Path.Combine(Folder, "theme.txt");
     private static readonly string GlassPath = Path.Combine(Folder, "glass.txt");
+    private static readonly string NineDriveUpgradeMarker = Path.Combine(Folder, "9drive-look-v1.applied");
 
     private static bool _initialized;
 
@@ -69,6 +72,15 @@ public static class ThemeManager
         try
         {
             if (File.Exists(ConfigPath)) Choice = Normalize(File.ReadAllText(ConfigPath).Trim());
+            if (!File.Exists(NineDriveUpgradeMarker))
+            {
+                if (Choice == Ocean || !File.Exists(ConfigPath))
+                {
+                    Choice = NineDriveDark;
+                    Save(ConfigPath, Choice);
+                }
+                Save(NineDriveUpgradeMarker, DateTimeOffset.UtcNow.ToString("O"));
+            }
             if (File.Exists(GlassPath)) Glass = GlassSupported && File.ReadAllText(GlassPath).Trim() == "on";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -87,29 +99,40 @@ public static class ThemeManager
 
     private static string Normalize(string choice) => choice switch
     {
-        Light => Ocean,
-        Dark => Midnight,
-        _ when Options.Any(o => o.Key == choice) => choice,
-        _ => Ocean,
+        NineDriveLight or Light or Ocean or Clean => NineDriveLight,
+        NineDriveDark or Dark or Midnight => NineDriveDark,
+        System => WindowsUsesLightApps() ? NineDriveLight : NineDriveDark,
+        _ => NineDriveDark,
     };
+
+    /// <summary>Switches cleanly between dark and light variant from the header Sun/Moon button.</summary>
+    public static void ToggleLightDark() => Apply(IsDark ? NineDriveLight : NineDriveDark);
 
     /// <summary>Switches to <paramref name="choice"/> and, by default, remembers it.</summary>
     public static void Apply(string choice, bool save = true)
     {
         choice = Normalize(choice);
         Choice = choice;
-        Look = choice == System ? (WindowsUsesLightApps() ? Ocean : Midnight) : choice;
-        IsDark = Look == Midnight;
+        Look = choice == System ? (WindowsUsesLightApps() ? NineDriveLight : NineDriveDark) : choice;
+        IsDark = Look is Midnight or NineDriveDark;
         var app = Application.Current;
         if (app is null) return;
 
+        var dictPath = Look switch
+        {
+            NineDriveDark => "Themes/NineDriveDark.xaml",
+            NineDriveLight => "Themes/NineDriveLight.xaml",
+            Midnight => "Themes/Dark.xaml",
+            _ => "Themes/Light.xaml",
+        };
+        var palette = new ResourceDictionary { Source = new Uri(dictPath, UriKind.Relative) };
         var merged = app.Resources.MergedDictionaries;
-        var palette = new ResourceDictionary { Source = new Uri(IsDark ? "Themes/Dark.xaml" : "Themes/Light.xaml", UriKind.Relative) };
         // Take out the old palette and look dictionaries, put the new ones first.
         for (int i = merged.Count - 1; i >= 0; i--)
         {
             var src = merged[i].Source?.OriginalString ?? "";
-            if (src.EndsWith("Dark.xaml", StringComparison.OrdinalIgnoreCase) || src.EndsWith("Light.xaml", StringComparison.OrdinalIgnoreCase)
+            if (src.EndsWith("Dark.xaml", StringComparison.OrdinalIgnoreCase)
+                || src.EndsWith("Light.xaml", StringComparison.OrdinalIgnoreCase)
                 || merged[i].Contains(LookMarker))
                 merged.RemoveAt(i);
         }
@@ -154,9 +177,9 @@ public static class ThemeManager
         }
         if (Glass)
         {
-            // The page and the side menu let the frosted backdrop through; cards stay solid so text reads well.
-            d["Bg"] = B(A(C("BgColor"), IsDark ? (byte)0x99 : (byte)0x8C));
-            d["SidebarBg"] = B(A(C("SurfaceColor"), IsDark ? (byte)0xB3 : (byte)0xA6));
+            // The page and the side menu let the frosted backdrop through; 9Drive keeps soft ambient mesh over translucent backdrop.
+            if (!IsNineDrive) d["Bg"] = B(A(C("BgColor"), IsDark ? (byte)0x99 : (byte)0x8C));
+            d["SidebarBg"] = B(A(C("BgColor"), IsDark ? (byte)0xB3 : (byte)0xA6));
             if (Look == Ocean) d["BandBrush"] = B(A(C("AccentColor"), 0xE6));
         }
         return d;

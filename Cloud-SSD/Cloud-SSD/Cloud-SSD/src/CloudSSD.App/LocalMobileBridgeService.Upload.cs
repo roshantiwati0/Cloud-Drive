@@ -19,6 +19,37 @@ public sealed partial class LocalMobileBridgeService
     private string StagingDir => Path.Combine(_host.Paths.DataRoot, "incoming");
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _uploadLocks = new();
     private DateTime _lastStagingClean = DateTime.MinValue;
+    /// <summary>The request that is receiving each upload right now: a newer request for the same upload stops it.</summary>
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _uploadReceivers = new();
+
+    /// <summary>
+    /// How long an upload's connection may bring nothing before it counts as cut off. A phone that walked out of range
+    /// (or whose hotspot restarted) does not close its connection: without this the dead request would keep the upload
+    /// to itself for ever and the phone's retry could not continue.
+    /// </summary>
+    internal TimeSpan UploadIdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Reads the next piece of an upload's body. Throws IOException when nothing came for <see cref="UploadIdleTimeout"/>
+    /// or when <paramref name="stop"/> fired (a newer request took this upload over); the callers treat that as "cut off".
+    /// </summary>
+    private async ValueTask<int> ReadUploadBodyAsync(Stream body, Memory<byte> buffer, CancellationToken ct, CancellationToken stop = default)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct, stop);
+        idle.CancelAfter(UploadIdleTimeout);
+        try { return await body.ReadAsync(buffer, idle.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException(stop.IsCancellationRequested ? "A newer request continues this upload." : "The upload brought no data for too long.");
+        }
+    }
+
+    /// <summary>The bytes the PC holds of an upload right now (0 when it has none).</summary>
+    private long StagedLength(string id)
+    {
+        try { var f = new FileInfo(Path.Combine(StagingDir, id + ".part")); return f.Exists ? f.Length : 0; }
+        catch (IOException) { return 0; }
+    }
 
     /// <summary>32 lowercase hex characters: chosen by the phone, the same for every retry of one file.</summary>
     internal static bool IsUploadId(string? s) => s is { Length: 32 } && s.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
@@ -97,8 +128,18 @@ public sealed partial class LocalMobileBridgeService
         if (contentLength < 0 && !chunked) throw new FsException(411, "Upload needs a Content-Length or chunked transfer encoding.");
         if (contentLength > total - offset) throw new FsException(400, "More data than the file's size.");
 
+        // The phone sends one request per upload at a time, so a second one means it gave the first up (its connection
+        // broke, often without the PC noticing): the older request stops and this one continues from what is here.
+        if (_uploadReceivers.TryGetValue(id, out var older))
+            try { older.Cancel(); } catch (ObjectDisposedException) { }
         var gate = _uploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
-        if (!await gate.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new FsException(409, "This upload is already being received.");
+        // Still held (the older request is busy putting the finished file in place): answer with what the PC has, so
+        // the phone continues from there instead of starting the file again.
+        if (!await gate.WaitAsync(TimeSpan.FromSeconds(30), ct))
+            throw new FsOffsetException(StagedLength(id), "This upload is already being received.");
+        using var receiving = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _uploadReceivers[id] = receiving;
+        string from = ResolveDeviceName(clientIp);
         try
         {
             Directory.CreateDirectory(StagingDir);
@@ -126,6 +167,9 @@ public sealed partial class LocalMobileBridgeService
                     throw new FsException(507, $"Not enough free space on the PC ({ByteSize.Format(Math.Max(0, free))} free, 10 GB is kept in reserve).");
             }
 
+            // No file name in the log (names are private): the first characters of the upload id tell the lines apart.
+            _log.LogInformation("Upload {Id} from {Device} ({Route}): receiving {Need} of {Total} bytes, from offset {Offset}",
+                id[..8], from, route, need, total, offset);
             long saved = 0, told = 0;
             bool bodyComplete;
             var sw = Stopwatch.StartNew();
@@ -140,7 +184,7 @@ public sealed partial class LocalMobileBridgeService
                 while (saved < limit)
                 {
                     int read;
-                    try { read = await body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - saved)), ct); }
+                    try { read = await ReadUploadBodyAsync(body, buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - saved)), ct, receiving.Token); }
                     catch (Exception e) when (e is IOException or InvalidDataException) { break; }
                     if (read == 0) break;
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
@@ -163,6 +207,8 @@ public sealed partial class LocalMobileBridgeService
             {
                 if (!bodyComplete)
                 {
+                    _log.LogInformation("Upload {Id} from {Device}: cut off at {Have} of {Total} bytes ({Speed:0.0} MB/s); it continues from there",
+                        id[..8], from, nowHave, total, speed);
                     RecordTransfer(name, Path.Combine(folder, name), nowHave, "upload", ResolveDeviceName(clientIp), clientIp, speed, "Interrupted");
                     throw new FsOffsetException(nowHave, "The upload was cut off; it continues from where it stopped.", 400);
                 }
@@ -188,11 +234,13 @@ public sealed partial class LocalMobileBridgeService
             DropStaging(id);
             _uploadLocks.TryRemove(id, out _);
             FileTransferred?.Invoke(finalName, total);
-            RecordTransfer(finalName, dest, total, "upload", ResolveDeviceName(clientIp), clientIp, speed, "Completed");
+            RecordTransfer(finalName, dest, total, "upload", from, clientIp, speed, "Completed");
+            _log.LogInformation("Upload {Id} from {Device}: complete, {Total} bytes ({Speed:0.0} MB/s in this request)", id[..8], from, total, speed);
             return new ResumeResult(true, total, dest, total, speed);
         }
         finally
         {
+            _uploadReceivers.TryRemove(new KeyValuePair<string, CancellationTokenSource>(id, receiving));
             gate.Release();
         }
     }

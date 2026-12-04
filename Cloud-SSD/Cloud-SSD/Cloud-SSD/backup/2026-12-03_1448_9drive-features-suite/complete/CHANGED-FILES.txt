@@ -1,0 +1,54 @@
+﻿Work finished: 2026-12-04 01:23
+
+NEW files (14):
+  src\CloudSSD.App\ApiKeyStore.cs
+  src\CloudSSD.App\ConfigBackupService.cs
+  src\CloudSSD.App\LocalMobileBridgeService.ActivityTrash.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Links.cs
+  src\CloudSSD.App\LocalMobileBridgeService.PublicApi.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Storage.cs
+  src\CloudSSD.Cli\DriveExtrasCli.cs
+  src\CloudSSD.Core\StorageRoutingModels.cs
+  src\CloudSSD.Desktop\Views\ShareLinkWindow.cs
+  src\CloudSSD.Mount\S3Connector.cs
+  tests\CloudSSD.Tests\FilesAndActivityTests.cs
+  tests\CloudSSD.Tests\PublicApiAndBackupTests.cs
+  tests\CloudSSD.Tests\QuotaRoutingTests.cs
+  tests\CloudSSD.Tests\S3ConnectorTests.cs
+
+CHANGED files (30):
+  mobile-android\src\main\assets\app.js
+  mobile-android\src\main\assets\fs.js
+  mobile-android\src\main\assets\i18n-words.js
+  mobile-android\src\main\assets\index.html
+  src\CloudSSD.App\AppHost.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Cli.cs
+  src\CloudSSD.App\LocalMobileBridgeService.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Extra.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Files.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Security.cs
+  src\CloudSSD.App\LocalMobileBridgeService.Share.cs
+  src\CloudSSD.Cli\AppLink.cs
+  src\CloudSSD.Cli\Commands.cs
+  src\CloudSSD.Cli\Program.cs
+  src\CloudSSD.Core\Settings.cs
+  src\CloudSSD.Desktop\ViewModels\CloudDrivesViewModel.cs
+  src\CloudSSD.Desktop\ViewModels\Common.cs
+  src\CloudSSD.Desktop\ViewModels\ConfigViewModels.cs
+  src\CloudSSD.Desktop\Views\CloudDrivesView.xaml
+  src\CloudSSD.Desktop\Views\ConnectDriveWindow.xaml
+  src\CloudSSD.Desktop\Views\ConnectDriveWindow.xaml.cs
+  src\CloudSSD.Desktop\Views\SettingsView.xaml
+  src\CloudSSD.Desktop\Views\SsdFilesView.cs
+  src\CloudSSD.Desktop\wwwroot\mobile\app.js
+  src\CloudSSD.Desktop\wwwroot\mobile\fs.js
+  src\CloudSSD.Desktop\wwwroot\mobile\i18n-words.js
+  src\CloudSSD.Desktop\wwwroot\mobile\index.html
+  src\CloudSSD.Mount\RcloneConfigService.cs
+  src\CloudSSD.Providers\Providers.cs
+  tests\CloudSSD.Tests\ShareTests.cs
+
+REMOVED files (0):
+
+The finished version of every new and changed file is in complete\files\ (same path as in the project).
+To go back to how it was: copy the same paths from before\ over the project, and delete the NEW files.

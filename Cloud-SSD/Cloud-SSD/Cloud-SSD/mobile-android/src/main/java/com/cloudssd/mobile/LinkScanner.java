@@ -84,6 +84,47 @@ final class LinkScanner {
     }
 
     /**
+     * The other addresses on this phone's direct links (each link's /24) where something accepts a connection on
+     * {@code port}, asked all at once: about a second for one link. This is how a PC is found again without the page
+     * and without the internet when its address changed (a hotspot hands out new addresses each time it is switched on).
+     * Nothing is sent to them here; whoever answers still has to prove it is the paired PC before it gets the key.
+     */
+    static List<String> listening(final int port) {
+        final List<String> hosts = new ArrayList<>();
+        List<String> own = new ArrayList<>();
+        List<String> bases = new ArrayList<>();
+        for (Link l : links()) {
+            own.add(l.ip);
+            String base = l.ip.substring(0, l.ip.lastIndexOf('.') + 1);
+            if (!bases.contains(base)) bases.add(base);
+        }
+        for (String base : bases) {
+            for (int i = 1; i <= 254; i++) if (!own.contains(base + i)) hosts.add(base + i);
+        }
+        final List<String> open = Collections.synchronizedList(new ArrayList<String>());
+        if (hosts.isEmpty()) return open;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(hosts.size());
+        for (final String host : hosts) {
+            pool.execute(() -> {
+                try (java.net.Socket s = new java.net.Socket()) {
+                    s.connect(new java.net.InetSocketAddress(host, port), 500);
+                    open.add(host);
+                } catch (Exception ignored) {
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        try {
+            done.await(15, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        pool.shutdownNow();
+        return new ArrayList<>(open);
+    }
+
+    /**
      * The USB cable: {connected (to a computer), tethering (USB tethering is on)}. From the system's sticky USB state;
      * {connected:false} when it is not known.
      */

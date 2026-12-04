@@ -41,7 +41,7 @@ public sealed class CustomizeView : UserControl
             _themes[o.Key] = b;
             themes.Children.Add(b);
         }
-        page.Children.Add(Card("\uE790", "Colours", "Ocean and Clean are light, Midnight is dark; \"Windows\" follows the Windows setting.", themes));
+        page.Children.Add(Card("\uE790", "Colours", "Pick Dark Glass or Light Glass for your Cloud-SSD desktop workspace.", themes));
 
         // Glass.
         // Checked/Unchecked, not Click: switching it by keyboard or UI Automation raises no Click.
@@ -66,10 +66,9 @@ public sealed class CustomizeView : UserControl
 
     private static string ThemeHint(string key) => key switch
     {
-        ThemeManager.Ocean => "Light, with blue",
-        ThemeManager.Clean => "Light and plain",
-        ThemeManager.Midnight => "Dark",
-        _ => "Light or dark, as Windows is set",
+        ThemeManager.NineDriveDark => "Obsidian Dark Glass + Ambient Glow",
+        ThemeManager.NineDriveLight => "Frosted Mesh Light Glass",
+        _ => "Dark or Light Glass workspace theme",
     };
 
     /// <summary>Ticks what is in use now.</summary>

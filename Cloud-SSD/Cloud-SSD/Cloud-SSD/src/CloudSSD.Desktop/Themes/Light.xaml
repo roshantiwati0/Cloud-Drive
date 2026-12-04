@@ -52,4 +52,8 @@
     <SolidColorBrush x:Key="BandHover" Color="#33FFFFFF" />
     <!-- The side menu and the bottom status line (see-through with the glass effect). -->
     <SolidColorBrush x:Key="SidebarBg" Color="{StaticResource SurfaceColor}" />
+    <SolidColorBrush x:Key="ActiveNavIndicator" Color="Transparent" />
+    <SolidColorBrush x:Key="NavActiveBg" Color="#E8F0FE" />
+    <SolidColorBrush x:Key="NavActiveText" Color="#2563EB" />
+    <SolidColorBrush x:Key="PrimaryBg" Color="{StaticResource AccentColor}" />
 </ResourceDictionary>

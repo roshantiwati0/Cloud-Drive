@@ -29,6 +29,34 @@ public sealed class AppSettings
     public MirrorSettings Mirror { get; set; } = new();
     public HybridDriveSettings Hybrid { get; set; } = new();
     public GeminiSettings Gemini { get; set; } = new();
+    public UploadRoutingSettings UploadRouting { get; set; } = new();
+    public Dictionary<string, S3AccountMeta> S3Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public UpdateSettings Updates { get; set; } = new();
+}
+
+/// <summary>
+/// GitHub plugin connector and self-update settings. When <see cref="RequirePluginConnection"/> is true,
+/// updates remain locked until the GitHub plugin connector is authenticated (works for both private and public repos).
+/// </summary>
+public sealed class UpdateSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool AutoCheckOnStartup { get; set; } = true;
+    public string RepoOwner { get; set; } = "allproject121";
+    public string RepoName { get; set; } = "Cloud-Drive";
+    public string Branch { get; set; } = "main";
+    public string ManifestPath { get; set; } = "Cloud-SSD/Cloud-SSD/Cloud-SSD/update-manifest.json";
+    /// <summary>Plugin/MCP-style gate: if true, updates stay locked until GitHub is connected.</summary>
+    public bool RequirePluginConnection { get; set; } = true;
+    public bool GitHubConnected { get; set; }
+    public string? GitHubUsername { get; set; }
+    /// <summary>DPAPI-protected GitHub token (SecretStore.Protect). Never stored in plain text.</summary>
+    public string? GitHubTokenProtected { get; set; }
+    /// <summary>Optional GitHub OAuth App Client ID for browser Device Flow login.</summary>
+    public string? GitHubOAuthClientId { get; set; }
+    public DateTimeOffset? LastCheckedAt { get; set; }
+    public string? LastAvailableVersion { get; set; }
+    public string? LastCheckMessage { get; set; }
 }
 
 /// <summary>

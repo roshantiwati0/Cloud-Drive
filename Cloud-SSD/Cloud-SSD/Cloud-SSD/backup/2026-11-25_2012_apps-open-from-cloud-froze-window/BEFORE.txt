@@ -1,0 +1,9 @@
+﻿Work: apps-open-from-cloud-froze-window
+Agent: Claude
+TaskId: TASK-CLAUDE-APPS-2
+Source as it was before the work started: 668 files, 13.5 MB.
+Taken: 2026-11-25 20:12
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-11-25_2012_apps-open-from-cloud-froze-window"
+and write complete\README.md.

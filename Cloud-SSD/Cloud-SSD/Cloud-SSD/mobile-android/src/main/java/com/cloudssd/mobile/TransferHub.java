@@ -739,6 +739,16 @@ final class TransferHub {
         return clean.isEmpty() ? "upload_" + System.currentTimeMillis() : clean;
     }
 
+    /**
+     * True when an upload's target is a folder of a cloud drive ("cloudssd:Photos"): only such a file may go to Google
+     * Drive directly when the PC is away. No target (Send to PC), a sent folder, a file for another device and the PC's
+     * own places ("received:", "disk-c:") are for the PC and nothing else.
+     */
+    static boolean forCloudFolder(String target) {
+        if (target == null || target.isEmpty()) return false;
+        return !(target.startsWith("pcfolder:") || target.startsWith("share:") || target.startsWith("received:") || target.startsWith("disk-"));
+    }
+
     private void upload(final long id, JSONObject row, AtomicBoolean stop) throws IOException {
         String name = row.optString("name");
         String target = row.optString("target", "");
@@ -771,9 +781,11 @@ final class TransferHub {
         try {
             Uploader.send(ctx, route, opener(row), size, row.optString("uploadId"), (done, total) -> progress(id, done), stop);
         } catch (Uploader.Refused r) {
-            // PC off, but Google Drive is signed in on this phone: the file goes straight to the cloud instead.
-            if (r.status != -1 || !Backends.driveReady(ctx) || target.startsWith("pcfolder:")) throw r;
-            String folder = target.isEmpty() ? "cloudssd:From phone" : target;
+            // PC off, but Google Drive is signed in on this phone: a file meant for a cloud folder goes straight to the
+            // cloud instead. A file meant for the PC itself (Send to PC, a folder, another device, the PC's own disks)
+            // never does: phone and PC talk without the internet, so it waits for the PC rather than use mobile data.
+            if (r.status != -1 || !Backends.driveReady(ctx) || !forCloudFolder(target)) throw r;
+            String folder = target;
             CloudBackend drive = Backends.drive(ctx);
             Backends.ensureFolder(drive, folder);
             try (InputStream in = opener(row).open(0)) {

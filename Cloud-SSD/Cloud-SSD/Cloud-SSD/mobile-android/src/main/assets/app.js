@@ -1002,6 +1002,7 @@
     setText('gaming-status-badge', online ? 'CONNECTED' : 'OFFLINE');
     $('gaming-status-badge').className = 'gaming-badge' + (online ? '' : ' offline');
     show('gaming-live-tag', online);
+    try { window.dispatchEvent(new CustomEvent('cloudssd:link', { detail: { state: link.state, online, status: st } })); } catch (e) { }
   }
   function renderUptime() {
     const online = link.state === 'online';
@@ -3439,6 +3440,7 @@
     else html += `<div class="list-note">${folders.length} ${folders.length === 1 ? 'folder' : 'folders'} · ${files.length} ${files.length === 1 ? 'file' : 'files'}${cloudSource() === 'drive' ? ' · from Google Drive' : saved ? ' · saved ' + esc(lastUpdate(data.savedAt)) : ''}${data.truncated ? ' · list cut short' : ''}</div>`;
     box.innerHTML = html;
     box.classList.toggle('selecting', ssd.selecting);
+    try { window.dispatchEvent(new CustomEvent('cloudssd:ssd-rendered', { detail: { path: ssd.path, folders, files } })); } catch (e) { }
   }
   /** A small picture for photos and videos: made by the PC (and kept there), or by Google Drive. */
   function ssdThumb(f) {
@@ -3522,6 +3524,21 @@
         catch (e) { files.forEach(f => downloadToPhone(f)); }
       } else {
         for (const f of files) { await downloadToPhone(f); await new Promise(r => setTimeout(r, 700)); }
+      }
+      endSsdSelect();
+      return;
+    }
+    if (what === 'zip') {
+      if (link.state !== 'online') { toast('PC is not connected'); return; }
+      const ids = items.map(i => window.CloudSsdFs ? window.CloudSsdFs.idOf(i.path) : null).filter(Boolean);
+      if (!ids.length) { toast('Select items from a connected drive to download as ZIP'); return; }
+      const url = apiUrl('/api/fs/batch-zip', { paths: ids.join('|'), name: (items.length === 1 ? items[0].name : 'cloudssd-selection') + '.zip' });
+      toast('Building ZIP archive…');
+      if (isApp && native.downloadFiles) {
+        try { native.downloadFiles(JSON.stringify([{ url, name: (items.length === 1 ? items[0].name : 'cloudssd-selection') + '.zip', size: -1 }])); }
+        catch (e) { window.open(url, '_blank'); }
+      } else {
+        window.open(url, '_blank');
       }
       endSsdSelect();
       return;
@@ -3616,6 +3633,22 @@
       : emptyBlock(SVG.cloud, 'No cloud drive yet', 'Add a cloud account in Cloud-SSD on the PC.')) +
       (local.length ? '<div class="sheet-subtitle">Disks in the PC</div>' + local.map(d => driveCard(d, false, saved)).join('') : '');
   }
+  let cloudQuota = null;
+  async function loadCloudQuota() {
+    if (link.state !== 'online') return;
+    try {
+      const r = await api('/api/storage/quota', { timeout: 15000 });
+      if (r.ok && r.data && Array.isArray(r.data.accounts)) {
+        cloudQuota = r.data;
+        if (isOpen('cloud-modal')) renderCloud();
+      }
+    } catch (e) { }
+  }
+  function quotaHealthColor(used, total, fallback) {
+    if (!total || total <= 0) return fallback;
+    const p = (used || 0) * 100 / total;
+    return p >= 90 ? '#EF4444' : p >= 70 ? '#FBBF24' : '#34A853';
+  }
   function renderCloud() {
     const st = link.status;
     const c = cloudTotals(st && st.cloud);
@@ -3629,6 +3662,8 @@
       $('cloud-bar').innerHTML = '';
       $('cloud-accounts').innerHTML = online ? '<div class="recent-empty-card">Update Cloud-SSD on the PC to see account sizes here.</div>' : '';
       $('cloud-drives').innerHTML = '';
+      if ($('cloud-routing-chips')) $('cloud-routing-chips').innerHTML = '';
+      setText('cloud-routing-note', '');
       setText('cloud-note', online ? '' : 'Connect to the PC to see your cloud storage.');
       return;
     }
@@ -3637,20 +3672,43 @@
     setText('cloud-val-total', c.totalBytes > 0 ? fmtBytes(c.totalBytes) : '—');
     setText('cloud-sub', c.accountsCount + (c.accountsCount === 1 ? ' account' : ' accounts') + ' joined into one drive');
     const colors = ['#A8C7FA', '#6DD58C', '#FDD663', '#F48FB1', '#78D9EC', '#B39DDB'];
-    const accounts = c.accounts || [];
+    const accounts = (online && cloudQuota && Array.isArray(cloudQuota.accounts) && cloudQuota.accounts.length)
+      ? cloudQuota.accounts : (c.accounts || []);
     $('cloud-bar').innerHTML = c.totalBytes > 0
       ? accounts.filter(a => a.usedBytes > 0).map((a, i) => `<div class="bar-seg" style="width:${Math.max(0.8, pct(a.usedBytes, c.totalBytes)).toFixed(2)}%;background:${colors[i % colors.length]}"></div>`).join('')
       : '';
-    $('cloud-accounts').innerHTML = accounts.length ? accounts.map((a, i) => `
+    $('cloud-accounts').innerHTML = accounts.length ? accounts.map((a, i) => {
+      const barCol = a.totalBytes > 0 ? quotaHealthColor(a.usedBytes, a.totalBytes, colors[i % colors.length]) : colors[i % colors.length];
+      const usedPct = a.totalBytes > 0 ? Math.round(pct(a.usedBytes, a.totalBytes)) + '%' : '';
+      return `
       <div class="usage-row">
-        <span class="usage-dot" style="background:${colors[i % colors.length]}"></span>
+        <span class="usage-dot" style="background:${barCol}"></span>
         <div class="usage-main">
-          <div class="usage-name">${esc(a.name)}</div>
+          <div class="usage-name">${esc(a.name)}${usedPct ? ` <span style="opacity:.75;font-size:11px">(${usedPct})</span>` : ''}</div>
           <div class="usage-sub">${a.totalBytes > 0 ? `${fmtBytes(a.usedBytes)} used of ${fmtBytes(a.totalBytes)}` : a.reachable === false ? 'Could not be reached just now' : 'Reading size…'}</div>
-          ${a.totalBytes > 0 ? `<div class="usage-bar"><div style="width:${Math.max(1, pct(a.usedBytes, a.totalBytes)).toFixed(1)}%;background:${colors[i % colors.length]}"></div></div>` : ''}
+          ${a.totalBytes > 0 ? `<div class="usage-bar"><div style="width:${Math.max(1, pct(a.usedBytes, a.totalBytes)).toFixed(1)}%;background:${barCol}"></div></div>` : ''}
         </div>
         <div class="usage-val">${a.totalBytes > 0 ? fmtBytes(a.freeBytes) + '<small>free</small>' : '—'}</div>
-      </div>`).join('') : '<div class="recent-empty-card">No cloud account is connected. Add one in Cloud-SSD on the PC.</div>';
+      </div>`;
+    }).join('') : '<div class="recent-empty-card">No cloud account is connected. Add one in Cloud-SSD on the PC.</div>';
+    const routingBox = $('cloud-routing-chips');
+    if (routingBox) {
+      const rObj = cloudQuota && cloudQuota.routing;
+      const activeMode = (rObj && rObj.mode) || 'mfs';
+      const opts = [
+        { mode: 'mfs', label: 'Most free space' },
+        { mode: 'lus', label: 'Least used' },
+        { mode: 'ff', label: 'Priority order' },
+        { mode: 'rand', label: 'Balanced random' }
+      ];
+      routingBox.innerHTML = opts.map(o =>
+        `<button type="button" class="chip ${o.mode === activeMode ? 'active' : ''}" data-act="set-routing" data-mode="${o.mode}" ${!online ? 'disabled' : ''}>${esc(o.label)}</button>`
+      ).join('');
+      const match = rObj && Array.isArray(rObj.options) ? rObj.options.find(x => x.mode === activeMode) : null;
+      setText('cloud-routing-note', online
+        ? (match ? match.description : 'Choose which connected cloud account receives new uploads.')
+        : 'Connect to the PC to change upload routing.');
+    }
     const cloudDrives = Array.isArray(drivesData) ? drivesData.filter(d => d.isCloud) : [];
     $('cloud-drives').innerHTML = cloudDrives.length ? cloudDrives.map(d => driveCard(d, true, saved)).join('') : saved ? '' : skeleton(2);
     setText('cloud-note', saved ? `Last numbers from ${link.pcName || 'the PC'}, saved ${lastUpdate(link.lastOnline)}. They refresh when it is back.`
@@ -3827,10 +3885,12 @@
    */
   // Three more (newlooks.css): "kit" — pale page, a blue PC card, rounded-square tiles; "paper" — black on white with
   // thin lines; "glow" — black with lime and round gauges.
-  const LOOKS = ['kit', 'paper', 'glow', 'ac', 'saaf', 'raat', 'auto'];
+  const LOOKS = ['9drive-dark', '9drive-light', 'kit', 'paper', 'glow', 'ac', 'saaf', 'raat', 'auto'];
   // What the system bars show under each look: the colour behind the status bar (the top band), behind the
   // navigation bar (the bottom bar), and whether their icons are dark.
   const LOOK_BARS = {
+    '9drive-dark': { top: '#090D16', rest: '#0A0F1C', statusDark: false, navDark: false },
+    '9drive-light': { top: '#FAFCFD', rest: '#FFFFFF', statusDark: true, navDark: true },
     ac: { top: '#2563EB', rest: '#FFFFFF', statusDark: false, navDark: true },
     saaf: { top: '#F4F6FA', rest: '#FFFFFF', statusDark: true, navDark: true },
     raat: { top: '#0B0F17', rest: '#0B0F17', statusDark: false, navDark: false },
@@ -3839,9 +3899,16 @@
     glow: { top: '#0A0A0C', rest: '#0A0A0C', statusDark: false, navDark: false }
   };
   function lookMode() {
+    if (!isApp && typeof window !== 'undefined' && window.innerWidth >= 820 && !ls.get('cloudssd_9drive_v1')) {
+      ls.set('cloudssd_9drive_v1', '1');
+      if (!ls.get('cloudssd_look') || ['ac', 'kit', 'saaf', 'raat', 'paper', 'glow', 'auto'].includes(ls.get('cloudssd_look'))) {
+        ls.set('cloudssd_look', '9drive-dark');
+      }
+    }
     const m = ls.get('cloudssd_look');
     if (LOOKS.includes(m)) return m;
-    return ls.get('cloudssd_theme') === 'dark' ? 'raat' : 'ac';
+    if (ls.get('cloudssd_theme') === 'dark') return isApp ? 'raat' : '9drive-dark';
+    return isApp ? 'ac' : '9drive-dark';
   }
   // A+C has one colour: each part of a storage or RAM bar gets a shade of blue in place of its own colour (darker for
   // the first parts, so they still read apart).
@@ -3862,14 +3929,15 @@
     const look = mode === 'auto' ? (phoneIsDark() ? 'raat' : 'ac') : mode;
     const root = document.documentElement;
     root.dataset.look = look;
-    root.dataset.theme = look === 'raat' || look === 'glow' ? 'dark' : 'light';
+    root.dataset.theme = look === 'raat' || look === 'glow' || look === '9drive-dark' ? 'dark' : 'light';
     // Glass effect (glass.css): frosted bars and see-through cards, in whichever look is chosen.
-    root.dataset.glass = ls.get('cloudssd_glass') === 'on' ? 'on' : 'off';
-    const bars = LOOK_BARS[look];
+    root.dataset.glass = (ls.get('cloudssd_glass') === 'on' || look === '9drive-dark' || look === '9drive-light') ? 'on' : 'off';
+    const bars = LOOK_BARS[look] || LOOK_BARS['9drive-dark'];
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = bars.top; });
     if (isApp && typeof native.setBars === 'function') {
       try { native.setBars(bars.top, bars.rest, bars.statusDark, bars.navDark); } catch (e) { }
     }
+    try { window.dispatchEvent(new CustomEvent('cloudssd:theme', { detail: { look, theme: root.dataset.theme } })); } catch (e) { }
   }
 
   // ------------------------------------------------------------------ settings sheet
@@ -3923,6 +3991,8 @@
   function onOff(on) { return `<span class="settings-pill ${on ? 'on' : 'off'}">${on ? 'On' : 'Off'}</span>`; }
   /** The app's looks: [saved key, name, what it is like]. The keys (ac, saaf, raat) are what is saved; only the names people see changed. */
   const LOOK_CARDS = [
+    ['9drive-dark', 'Dark Glass', 'Ambient mesh, frosted cards, indigo glow'],
+    ['9drive-light', 'Light Glass', 'Pastel mesh, glass sidebar, crisp indigo'],
     ['kit', 'Kit', 'Blue PC card, soft square tiles'],
     ['paper', 'Paper', 'Black on white, thin lines'],
     ['glow', 'Glow', 'Black with lime, round gauges'],
@@ -4088,7 +4158,13 @@
         <button class="m3-tonal-btn" data-act="drive-add">${accs.length ? 'Add another Google account' : 'Sign in to Google'}</button>`);
     }
 
+    const ma = st.mobileApp || (s && s.mobileApp) || {};
+    const myVerCode = Number(appInfo.versionCode || 0);
+    const hasApkUpdate = isApp && online && ma.available && Number(ma.versionCode || 0) > myVerCode;
     html += settingsSection('About', settingsRow('Phone app', esc(isApp ? (appInfo.version || '—') : 'Browser')) +
+      (isApp ? settingsRow('App updates',
+        online ? `<button class="m3-tonal-btn" data-act="app-update-check">${hasApkUpdate ? 'Update to ' + esc(ma.versionName) : 'Check for update'}</button>` : '<span class="settings-pill off">PC offline</span>',
+        hasApkUpdate ? 'New update ready from ' + (link.pcName || 'PC') : 'Checks your connected PC for a newer APK') : '') +
       settingsRow('Cloud-SSD on the PC', esc(st.version || (s && s.version) || '—')) +
       (s ? settingsRow('This phone\'s key', esc(s.auth === 'legacy' ? 'Old shared key' : 'Its own key')) : ''));
     // Only the part that was asked for; a part with nothing in it (the PC is away) says so.
@@ -4388,6 +4464,24 @@
       if (isOpen('customize-modal')) renderCustomize();
     },
     'settings-offload-save': () => saveOffload(),
+    'app-update-check': async () => {
+      if (!isApp) return;
+      if (link.state !== 'online') { toast('Connect to your PC first'); return; }
+      toast('Checking PC for phone app update…');
+      try {
+        const res = await fetch(`${link.server}/api/mobile/version`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d || !d.available) { toast('No update package available on this PC yet'); return; }
+        const myCode = Number(appInfo.versionCode || 0);
+        if (Number(d.versionCode || 0) <= myCode && d.versionName === appInfo.version) {
+          toast('You already have the latest app (' + (appInfo.version || d.versionName) + ')');
+          return;
+        }
+        if (typeof native.installApkUpdate !== 'function') { toast('Reinstall once to enable in-app updates'); return; }
+        toast('Downloading Cloud-SSD ' + d.versionName + '…');
+        native.installApkUpdate(link.server + (d.apkUrl || '/cloudssd.apk'), d.sha256 || '');
+      } catch (e) { toast('Could not check for update'); }
+    },
     'drive-add': () => { try { native.driveAddAccount(); toast('Opening Google sign-in…'); } catch (e) { toast('Update the Cloud-SSD app'); } },
     'drive-remove': async (el) => {
       if (!await confirmDialog('Remove ' + el.dataset.email + '?', 'This phone signs out of that Google account. Nothing is deleted from Google Drive.', 'Remove')) return;
@@ -4503,7 +4597,22 @@
     },
     'ring-lockscreen': () => { try { native.askLockScreenRing(); } catch (e) { toast('Update the Cloud-SSD app'); } },
     'battery-exempt': () => { try { native.askBatteryExemption(); } catch (e) { toast('Update the Cloud-SSD app'); } },
-    'open-cloud': () => { renderCloud(); openSheet('cloud-modal'); loadDrives(); },
+    'open-cloud': () => { renderCloud(); openSheet('cloud-modal'); loadDrives(); loadCloudQuota(); },
+    'set-routing': async (el) => {
+      const mode = el.dataset.mode;
+      if (!mode || link.state !== 'online') return;
+      try {
+        const r = await api('/api/storage/routing', { method: 'POST', params: { mode }, body: JSON.stringify({ mode }), timeout: 15000 });
+        if (r.ok && r.data && r.data.success) {
+          if (cloudQuota && r.data.routing) cloudQuota.routing = r.data.routing;
+          else await loadCloudQuota();
+          renderCloud();
+          toast('Upload routing updated');
+        } else {
+          toast(apiError(r, 'Could not update upload routing'));
+        }
+      } catch (e) { toast('Could not reach PC'); }
+    },
     'open-drives': () => { renderDrives(); openSheet('drives-manager-modal'); loadDrives(); },
     'open-transfers': () => { renderHistory(); renderTransfers(); openSheet('transfers-modal'); refreshHistory(); },
     'open-history': () => { renderHistory(); openSheet('history-sheet'); refreshHistory(); },
@@ -4685,6 +4794,13 @@
     try {
       switch (event) {
         case 'transfer': onTransfer(data); break;
+        case 'update': {
+          if (data && data.state === 'downloading') toast('Downloading update… ' + (data.pct || 0) + '%');
+          else if (data && data.state === 'permission') toast('Allow "Install unknown apps" for Cloud-SSD, then tap Update again');
+          else if (data && data.state === 'ready') toast('Installer opened — tap Install to finish update');
+          else if (data && data.state === 'error') toast('Update failed: ' + (data.error || 'Unknown error'));
+          break;
+        }
         case 'task': onTask(data); break;
         case 'folderPicked': onFolderPicked(data); break;
         case 'discovery': onDiscovery(data); break;
@@ -4906,6 +5022,8 @@
 
     // Opened from the PC's QR code in a browser: http://<pc>:8090/?pair=… (one-time code) or, from an older PC, ?token=…
     const params = new URLSearchParams(location.search);
+    const urlLook = params.get('look');
+    if (urlLook && LOOKS.includes(urlLook)) { ls.set('cloudssd_look', urlLook); ls.set('cloudssd_9drive_v1', '1'); applyTheme(); }
     const urlToken = params.get('token');
     const urlPair = params.get('pair');
     let pairing = null;
@@ -5001,6 +5119,16 @@
       isCloudId, cloudSource, cloudOp, pcHas, choiceSheet, drive, keepActions, syncActions
     });
   }
+  window.CloudSsdApp = {
+    api, apiUrl, apiError, toast, esc, SVG, fmtBytes, fmtDate, timeAgo, link, ssd,
+    getActiveTab: () => activeTab,
+    loadSsd, switchTab, openSsdTab, openDetails, openSettings, openCustomize, openProfile,
+    renderSettings, renderCustomize, applyTheme, lookMode, phoneIsDark,
+    setLook: (l) => { if (LOOKS.includes(l)) { ls.set('cloudssd_look', l); ls.set('cloudssd_9drive_v1', '1'); applyTheme(); } },
+    actions, runSearch, closeSearch, search, cloudSource, pcHas, placeOf, ssdPlaces, isCloudId,
+    confirmDialog, openSheet, closeSheet,
+    devicesList, deviceLabel, showDevices
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

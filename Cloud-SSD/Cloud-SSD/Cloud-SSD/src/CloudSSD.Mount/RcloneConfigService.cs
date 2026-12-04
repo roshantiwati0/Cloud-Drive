@@ -179,6 +179,10 @@ public sealed class RcloneConfigService
         dump.Where(kv => kv.Value is JsonObject o && Str(o, "type") == "union")
             .Select(kv => (kv.Key, Str((JsonObject)kv.Value!, "upstreams"))).ToList();
 
+    /// <summary>The create policy configured on a union remote (for example "mfs", "lus", "ff", or "rand").</summary>
+    public static string UnionCreatePolicy(JsonObject dump, string name) =>
+        dump[name] is JsonObject o && Str(o, "type") == "union" ? Str(o, "create_policy") : "";
+
     /// <summary>
     /// Remote names in a union's or combine's upstream list ("Drive1: Drive2:/games Drive3::ro" → Drive1, Drive2,
     /// Drive3; combine entries are "folder=remote:").
@@ -261,14 +265,18 @@ public sealed class RcloneConfigService
     }
 
     /// <summary>
-    /// Creates a union: several accounts shown as one drive. New files go to the account with the most free space
-    /// ("mfs"); changes and deletes act where the file already is ("epmfs").
+    /// Creates a union: several accounts shown as one drive. New files follow <paramref name="createPolicy"/>
+    /// (default "mfs": most free space); changes and deletes act where the file already is ("epmfs").
     /// </summary>
-    public async Task CreateUnionAsync(RcloneInfo rclone, string name, IEnumerable<string> remotes, CancellationToken ct = default)
+    public Task CreateUnionAsync(RcloneInfo rclone, string name, IEnumerable<string> remotes, CancellationToken ct = default) =>
+        CreateUnionAsync(rclone, name, remotes, UploadRoutingModes.MostFreeSpace, ct);
+
+    public async Task CreateUnionAsync(RcloneInfo rclone, string name, IEnumerable<string> remotes, string createPolicy, CancellationToken ct = default)
     {
         var upstreams = string.Join(' ', remotes.Distinct().Select(r => r + ":"));
+        var policy = UploadRoutingModes.Normalize(createPolicy);
         var r = await CreateRunner(rclone).RunAsync(
-            ["config", "create", name, "union", "upstreams", upstreams, "action_policy", "epmfs", "create_policy", "mfs", "search_policy", "ff", "--non-interactive"],
+            ["config", "create", name, "union", "upstreams", upstreams, "action_policy", "epmfs", "create_policy", policy, "search_policy", "ff", "--non-interactive"],
             TimeSpan.FromSeconds(30), ct);
         if (!r.Success) throw new InvalidOperationException(ExplainError(r.StdErr));
     }
@@ -652,16 +660,37 @@ public sealed class GoogleDriveConnector
     /// Live identity and storage of every remote: quota through rclone ("about", which for a union is the sum of its
     /// accounts) and, for Google Drive, the signed-in Gmail address and name straight from Google.
     /// </summary>
-    public async Task<IReadOnlyList<CloudAccountInfo>> AccountInfoAsync(RcloneInfo rclone, IReadOnlyList<RemoteEntry> remotes, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CloudAccountInfo>> AccountInfoAsync(
+        RcloneInfo rclone,
+        IReadOnlyList<RemoteEntry> remotes,
+        CancellationToken ct = default,
+        Func<string, string>? fsTargetFor = null)
     {
         var list = new List<CloudAccountInfo>();
         if (remotes.Count == 0) return list;
         await using var daemon = await StartDaemonAsync(rclone, ct);
         foreach (var r in remotes)
         {
+            var fs = fsTargetFor?.Invoke(r.Name) ?? (r.Name + ":");
             try
             {
-                var about = await daemon.Rc.CallAsync("operations/about", new { fs = r.Name + ":" }, ct, TimeSpan.FromSeconds(45));
+                if (r.Type == "s3")
+                {
+                    // Many S3-compatible providers (AWS S3, Cloudflare R2, B2, MinIO) do not implement rclone's 'about' quota RPC.
+                    // Verify bucket reachability via operations/list and calculate used bytes via operations/size when possible.
+                    await daemon.Rc.CallAsync("operations/list", new { fs, remote = "" }, ct, TimeSpan.FromSeconds(30));
+                    long? used = null;
+                    try
+                    {
+                        var size = await daemon.Rc.CallAsync("operations/size", new { fs }, ct, TimeSpan.FromSeconds(25));
+                        used = Num(size["bytes"]);
+                    }
+                    catch (Exception se) when (se is RcException or HttpRequestException or JsonException || (se is OperationCanceledException && !ct.IsCancellationRequested)) { }
+                    list.Add(new CloudAccountInfo(r.Name, null, fs, used, null, null, true));
+                    continue;
+                }
+
+                var about = await daemon.Rc.CallAsync("operations/about", new { fs }, ct, TimeSpan.FromSeconds(45));
                 var (email, name) = r.Type == "drive" ? await IdentityAsync(daemon.Rc, r.Name, ct) : (null, null);
                 list.Add(new CloudAccountInfo(r.Name, email, name, Num(about["used"]), Num(about["total"]), Num(about["free"]), true));
             }

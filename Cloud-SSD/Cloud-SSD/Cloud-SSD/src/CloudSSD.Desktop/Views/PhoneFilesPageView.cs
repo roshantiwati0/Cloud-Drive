@@ -17,8 +17,15 @@ public sealed class PhoneFilesPageView : UserControl
     private readonly TextBlock _empty;
     private readonly Dictionary<string, PhoneFilesView> _views = new();
     private SsdFilesView? _ssd;
+    private StarredWorkspaceView? _starred;
+    private RecentWorkspaceView? _recent;
+    private SharedWorkspaceView? _shared;
+    private ArchivedWorkspaceView? _archived;
+    private RecycleBinWorkspaceView? _trash;
+    private ActivityLogWorkspaceView? _activity;
     private FrameworkElement? _xfers;
-    private const string Ssd = "ssd", NoPhone = "none", Xfers = "transfers";
+    private const string Ssd = "ssd", NoPhone = "none", Xfers = "transfers",
+        StarredId = "starred", RecentId = "recent", SharedId = "shared", ArchivedId = "archived", TrashId = "trash", ActivityId = "activity";
     private AppHost? _host;
     private string? _shown;
 
@@ -74,12 +81,11 @@ public sealed class PhoneFilesPageView : UserControl
             .OrderByDescending(d => d.Listening).ThenBy(d => d.Name).ToList();
         var wanted = (DataContext as PhoneFilesPageViewModel)?.WantedDeviceId;
         if (DataContext is PhoneFilesPageViewModel vm) vm.WantedDeviceId = null;
-        var pick = (wanted is Ssd or Xfers ? wanted : null)
+        var pick = (wanted is Ssd or Xfers or StarredId or RecentId or SharedId or ArchivedId or TrashId or ActivityId ? wanted : null)
             ?? phones.FirstOrDefault(d => d.Id == wanted)?.Id
-            ?? (_shown is Ssd or Xfers ? _shown : null)
+            ?? (_shown is Ssd or Xfers or StarredId or RecentId or SharedId or ArchivedId or TrashId or ActivityId ? _shown : null)
             ?? phones.FirstOrDefault(d => d.Id == _shown)?.Id
-            ?? phones.FirstOrDefault()?.Id
-            ?? (_shown ?? NoPhone);
+            ?? Ssd;
 
         _chips.Children.Clear();
         void Chip(string text, string id)
@@ -94,12 +100,17 @@ public sealed class PhoneFilesPageView : UserControl
             chip.Checked += (_, _) => Show(id);
             _chips.Children.Add(chip);
         }
-        // One phone: "Phone storage". Several: "Phone storage · <name>" each.
+        // Cloud SSD (9Drive All Files) + all 9Drive workspace sections + Phone Storage + Transfers
+        Chip("All Files (Cloud SSD)", Ssd);
+        Chip("★ Starred", StarredId);
+        Chip("Recent", RecentId);
+        Chip("Shared Links", SharedId);
+        Chip("Archived", ArchivedId);
+        Chip("Recycle Bin", TrashId);
+        Chip("Activity Log", ActivityId);
         foreach (var d in phones)
             Chip(T("Phone storage") + (phones.Count > 1 ? " · " + d.Name : "") + (d.Listening ? "" : " · " + T("app not open")), d.Id);
         if (phones.Count == 0) Chip(T("Phone storage"), NoPhone);
-        Chip(T("Cloud SSD"), Ssd);
-        // What is moving between them right now, and what finished today.
         Chip(T("Transfers"), Xfers);
         Show(pick);
     }
@@ -159,18 +170,14 @@ public sealed class PhoneFilesPageView : UserControl
     private void Show(string deviceId)
     {
         if (_host is null) return;
-        if (deviceId == Ssd)
-        {
-            _shown = Ssd;
-            _body.Content = _ssd ??= new SsdFilesView(_host);
-            return;
-        }
-        if (deviceId == Xfers)
-        {
-            _shown = Xfers;
-            _body.Content = _xfers ??= BuildTransfers(_host);
-            return;
-        }
+        if (deviceId == Ssd) { _shown = Ssd; _body.Content = _ssd ??= new SsdFilesView(_host); return; }
+        if (deviceId == StarredId) { _shown = StarredId; _body.Content = _starred ??= new StarredWorkspaceView(_host); return; }
+        if (deviceId == RecentId) { _shown = RecentId; _body.Content = _recent ??= new RecentWorkspaceView(_host); return; }
+        if (deviceId == SharedId) { _shown = SharedId; _body.Content = _shared ??= new SharedWorkspaceView(_host); return; }
+        if (deviceId == ArchivedId) { _shown = ArchivedId; _body.Content = _archived ??= new ArchivedWorkspaceView(_host); return; }
+        if (deviceId == TrashId) { _shown = TrashId; _body.Content = _trash ??= new RecycleBinWorkspaceView(_host); return; }
+        if (deviceId == ActivityId) { _shown = ActivityId; _body.Content = _activity ??= new ActivityLogWorkspaceView(_host); return; }
+        if (deviceId == Xfers) { _shown = Xfers; _body.Content = _xfers ??= BuildTransfers(_host); return; }
         if (deviceId == NoPhone) { _shown = NoPhone; _body.Content = _empty; return; }
         if (_shown == deviceId && _body.Content is PhoneFilesView) return;
         var device = _host.Settings.MobileBridge.PairedDevices.FirstOrDefault(d => d.Id == deviceId);

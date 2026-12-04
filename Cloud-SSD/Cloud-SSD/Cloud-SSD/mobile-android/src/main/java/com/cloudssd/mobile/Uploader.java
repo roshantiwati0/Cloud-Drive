@@ -145,7 +145,10 @@ final class Uploader {
             else offset = have;
         }
 
-        for (int attempt = 0; attempt < 3; attempt++) {
+        // "asked": times the PC said it has a different amount; "broken": times the connection broke and the upload
+        // went on from what the PC has, without starting the file again.
+        int asked = 0, broken = 0;
+        while (true) {
             String url = server + routeWithQuery + (routeWithQuery.contains("?") ? "&" : "?")
                     + (resumable ? "uploadId=" + uploadId + "&offset=" + offset + "&total=" + size : "");
             HttpURLConnection c = open(url, token, "POST", 10 * 60 * 1000);
@@ -176,12 +179,22 @@ final class Uploader {
                 int code = c.getResponseCode();
                 String body = readAll(code >= 400 ? c.getErrorStream() : c.getInputStream());
                 if (code == 409 && resumable) {
-                    // The PC has a different amount than we thought: continue from what it really has.
+                    // The PC has a different amount than we thought: continue from what it really has. An answer
+                    // without that number must never be read as "nothing": the PC would then drop what it has and a
+                    // big file would start again. Ask it instead.
+                    if (++asked > 4) throw new IOException("The PC kept asking for a different part of the file.");
+                    long next = -1;
                     try {
-                        offset = Math.max(0, new JSONObject(body).optLong("offset", 0));
-                        continue;
+                        JSONObject o = new JSONObject(body);
+                        if (o.has("offset")) next = o.optLong("offset", -1);
                     } catch (JSONException ignored) {
                     }
+                    if (next < 0) {
+                        SystemClock.sleep(1000);
+                        next = offsetOnPc(server, token, uploadId, size);
+                    }
+                    offset = Math.max(0, next);
+                    continue;
                 }
                 if (code >= 400) throw new Refused(code, reason(body, code));
                 JSONObject answer;
@@ -191,18 +204,35 @@ final class Uploader {
                     answer = new JSONObject();
                 }
                 if (resumable && answer.has("complete") && !answer.optBoolean("complete") && answer.has("offset")) {
+                    if (++asked > 4) throw new IOException("The PC kept asking for a different part of the file.");
                     offset = answer.optLong("offset", offset);
                     continue;
                 }
                 if (cb != null) cb.on(size > 0 ? size : sent, size);
                 return answer;
             } catch (IOException e) {
-                if (!(e instanceof Refused) && (stop == null || !stop.get())) PcLink.markDown(server);
+                if (e instanceof Refused || (stop != null && stop.get())) throw e;
+                // The connection broke in the middle (the phone moved, the hotspot hiccuped). When the PC still
+                // answers, go on from what it has: a few times here, quickly, before the slower retries of the queue.
+                if (resumable && broken < 3) {
+                    broken++;
+                    c.disconnect();
+                    SystemClock.sleep(1500L * broken);
+                    try {
+                        long have = offsetOnPc(server, token, uploadId, size);
+                        if (have >= 0) {
+                            offset = have;
+                            continue;
+                        }
+                    } catch (IOException ignored) {
+                        // the PC does not answer now: the queue waits for it and tries later
+                    }
+                }
+                PcLink.markDown(server);
                 throw e;
             } finally {
                 c.disconnect();
             }
         }
-        throw new IOException("The PC kept asking for a different part of the file.");
     }
 }

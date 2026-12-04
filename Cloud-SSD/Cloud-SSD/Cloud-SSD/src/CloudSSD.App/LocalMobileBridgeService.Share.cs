@@ -181,6 +181,8 @@ public sealed partial class LocalMobileBridgeService
         var range = headers.GetValueOrDefault("Range");
         bool toTheEnd = range is null || System.Text.RegularExpressions.Regex.IsMatch(range, @"^bytes=\d+-$");
         var disposition = "attachment; filename*=UTF-8''" + Uri.EscapeDataString(item.Name);
+        // No file name in the log (names are private).
+        _log.LogInformation("Send to {Device}: a file of {Size} bytes goes out ({Range})", me.Name, fi.Length, range ?? "whole file");
         await SendFileAsync(fi, headers, stream, clientIp, null, disposition, "download", ct);
         if (toTheEnd && !ct.IsCancellationRequested) Shares.ItemDelivered(o, item);
     }
@@ -217,7 +219,10 @@ public sealed partial class LocalMobileBridgeService
     }
 
     /// <summary>/s/&lt;id&gt;: a shared link (no key). Home network and tailnet only; counted; refused once used up or expired.</summary>
-    private async Task HandleShareLinkAsync(string path, NetRoute route, Dictionary<string, string> headers, NetworkStream stream, string clientIp, CancellationToken ct)
+    private Task HandleShareLinkAsync(string path, NetRoute route, Dictionary<string, string> headers, NetworkStream stream, string clientIp, CancellationToken ct) =>
+        HandleShareLinkAsync(path, new Dictionary<string, string>(), route, headers, stream, clientIp, ct);
+
+    private async Task HandleShareLinkAsync(string path, Dictionary<string, string> queryParams, NetRoute route, Dictionary<string, string> headers, NetworkStream stream, string clientIp, CancellationToken ct)
     {
         var id = path.Length > 3 ? path[3..].Trim('/') : "";
         var link = route == NetRoute.Other ? null : Shares.UsableLink(id);
@@ -227,9 +232,12 @@ public sealed partial class LocalMobileBridgeService
             await SendResponseAsync(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("This link has expired or was taken back."), ct);
             return;
         }
+        bool inlinePreview = queryParams.GetValueOrDefault("inline") == "1" && queryParams.GetValueOrDefault("dl") != "1";
         // A resumed download (Range from an offset) is the same download, not a new one.
+        // Inline browser previews inside /v/<id> don't burn a single-download counter until the visitor clicks Download.
         var range = headers.GetValueOrDefault("Range");
-        if (range is null || range.StartsWith("bytes=0-", StringComparison.Ordinal)) Shares.CountDownload(link);
-        await SendFileAsync(fi, headers, stream, clientIp, null, "attachment; filename*=UTF-8''" + Uri.EscapeDataString(link.Name), "download", ct);
+        if (!inlinePreview && (range is null || range.StartsWith("bytes=0-", StringComparison.Ordinal))) Shares.CountDownload(link);
+        var disp = inlinePreview ? "inline" : "attachment; filename*=UTF-8''" + Uri.EscapeDataString(link.Name);
+        await SendFileAsync(fi, headers, stream, clientIp, null, disp, "download", ct);
     }
 }

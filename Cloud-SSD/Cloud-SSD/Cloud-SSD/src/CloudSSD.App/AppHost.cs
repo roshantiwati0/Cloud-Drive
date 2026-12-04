@@ -19,6 +19,8 @@ public sealed class AppHost : IAsyncDisposable
     private readonly ILogger _log;
     private readonly ConcurrentDictionary<string, string> _remoteTypes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (NamedPipeTelemetryServer Server, GameAwareController Controller)> _gameAware = new();
+    private readonly SemaphoreSlim _syncDrivesGate = new(1, 1);
+    private readonly CancellationTokenSource _shutdownCts = new();
     private volatile bool _diskPressure;
     private Timer? _diskTimer;
     private FileStream? _instanceLock;
@@ -36,11 +38,14 @@ public sealed class AppHost : IAsyncDisposable
         Drive = new GoogleDriveConnector(RcloneConfig, LoggerFactory.CreateLogger<GoogleDriveConnector>());
         OneDrive = new OneDriveConnector(RcloneConfig, LoggerFactory.CreateLogger<OneDriveConnector>());
         WebDav = new WebDavConnector(RcloneConfig, LoggerFactory.CreateLogger<WebDavConnector>());
+        S3 = new S3Connector(RcloneConfig, LoggerFactory.CreateLogger<S3Connector>());
         Mounts = new RcloneMountService(paths, RcloneConfig, LoggerFactory.CreateLogger<RcloneMountService>());
         Profiles = new ProfileStore(paths.DatabaseFile);
         Library = new GameLibrary(paths.DatabaseFile);
         SaveBackups = new SaveBackupService(paths.DataRoot, LoggerFactory.CreateLogger<SaveBackupService>());
         CacheIndex = new CacheIndex();
+        ApiKeys = new ApiKeyStore(Path.Combine(paths.DataRoot, "api-keys.json"));
+        Workspace = new WorkspaceMetaStore(paths.DataRoot);
         MobileBridge = new LocalMobileBridgeService(this, LoggerFactory.CreateLogger<LocalMobileBridgeService>());
         Offloader = new SmartStorageOffloaderService(this, LoggerFactory.CreateLogger<SmartStorageOffloaderService>());
         AppMover = new AppMover(this, LoggerFactory.CreateLogger<AppMover>());
@@ -48,6 +53,8 @@ public sealed class AppHost : IAsyncDisposable
         Hybrid = new Hybrid.HybridDriveService(this, LoggerFactory.CreateLogger<Hybrid.HybridDriveService>());
         Space = new SpaceService(this);
         Gemini = new Gemini.GeminiService(this, LoggerFactory.CreateLogger<Gemini.GeminiService>());
+        Repair = new DependencyRepairService(paths, LoggerFactory.CreateLogger<DependencyRepairService>());
+        Updater = new GitHubUpdateService(this, LoggerFactory.CreateLogger<GitHubUpdateService>());
         Engine = new StreamingEngine(Settings.Streaming, Settings.Network, Profiles,
             new MountReadExecutor(id => Mounts.Get(id) is { State: MountState.Mounted } s ? s.Root : null, id => Mounts.Get(id)?.Attribution),
             FileSize, _ => !_diskPressure, CacheIndex.IsCached, LoggerFactory.CreateLogger<StreamingEngine>());
@@ -89,7 +96,14 @@ public sealed class AppHost : IAsyncDisposable
 
     public AppPaths Paths { get; }
     public ISettingsStore SettingsStore { get; }
-    public AppSettings Settings { get; }
+    public AppSettings Settings { get; private set; }
+
+    /// <summary>Reloads settings from disk after a backup restore and notifies UI subscribers.</summary>
+    public void ReloadSettingsFromDisk()
+    {
+        Settings = SettingsStore.Load();
+        StateChanged?.Invoke();
+    }
     public MemoryLogSink LogSink { get; }
     public AppLoggerProvider LogProvider { get; }
     public ILoggerFactory LoggerFactory { get; }
@@ -98,11 +112,14 @@ public sealed class AppHost : IAsyncDisposable
     public GoogleDriveConnector Drive { get; }
     public OneDriveConnector OneDrive { get; }
     public WebDavConnector WebDav { get; }
+    public S3Connector S3 { get; }
     public SaveBackupService SaveBackups { get; }
     public RcloneMountService Mounts { get; }
     public ProfileStore Profiles { get; }
     public GameLibrary Library { get; }
     public CacheIndex CacheIndex { get; }
+    public ApiKeyStore ApiKeys { get; }
+    public WorkspaceMetaStore Workspace { get; }
     public StreamingEngine Engine { get; }
     public GameLauncher Launcher { get; }
     public GamePreparer Preparer { get; }
@@ -114,6 +131,35 @@ public sealed class AppHost : IAsyncDisposable
     public ExplorerFolderWatcher ExplorerFolders { get; }
     /// <summary>The speed check: measures at start, every few hours and on request that the drive is still fast, and says so when it is not.</summary>
     public SpeedGuard Speed { get; }
+    public DependencyRepairService Repair { get; }
+    public GitHubUpdateService Updater { get; }
+
+    public void NotifyStateChanged() => StateChanged?.Invoke();
+
+    public void ApplyRepairedRclone(RcloneInfo info)
+    {
+        Rclone = info;
+        Mounts.SetRclone(info);
+        RefreshDependencies();
+        StateChanged?.Invoke();
+    }
+
+    public async Task PrepareForUpdateAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            _log.LogInformation("Preparing Cloud-SSD for in-place update: unmounting drives safely...");
+            Metrics.Dispose();
+            Mirror.Dispose();
+            Hybrid.Dispose();
+            await MobileBridge.DisposeAsync();
+            await Mounts.UnmountAllAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Non-fatal error while preparing for update");
+        }
+    }
 
     /// <summary>
     /// A folder that is open in File Explorer: when it is on a cloud drive (directly, or through a link of the fast
@@ -230,6 +276,16 @@ public sealed class AppHost : IAsyncDisposable
         _log.LogInformation("Cloud-SSD starting (data root {Root})", Paths.DataRoot);
         if (Settings.MobileBridge.Enabled) MobileBridge.Start();
         Rclone = await RcloneLocator.LocateAsync(Settings.RclonePathOverride, Paths.DataRoot, ct);
+        if (Rclone == null && restoreMounts)
+        {
+            _log.LogWarning("rclone missing on startup; attempting automatic internal restore...");
+            var (_, repaired, msg) = await Repair.RepairRcloneAsync(Settings.RclonePathOverride, null, ct);
+            if (repaired != null)
+            {
+                Rclone = repaired;
+                _log.LogInformation("{Msg}", msg);
+            }
+        }
         if (Rclone != null)
         {
             Mounts.SetRclone(Rclone);
@@ -344,7 +400,8 @@ public sealed class AppHost : IAsyncDisposable
             var remotes = Remotes;
             // A refresh that just finished (e.g. the one started at startup) is good enough for a caller that allows it.
             if (maxAge is { } age && DateTime.UtcNow - AccountsRefreshedAt < age && remotes.All(r => Accounts.ContainsKey(r.Name))) return;
-            var infos = await Drive.AccountInfoAsync(Rclone, remotes, ct);
+            var rawInfos = await Drive.AccountInfoAsync(Rclone, remotes, ct, RemoteFsTarget);
+            var infos = rawInfos.Select(i => EnrichAccountInfo(i)).ToList();
             Accounts = infos.ToDictionary(i => i.Remote);
             AccountsRefreshedAt = DateTime.UtcNow;
             // Remember the addresses, so drives and folders keep their names when the PC starts offline.
@@ -389,6 +446,19 @@ public sealed class AppHost : IAsyncDisposable
         if (CurrentLaunch is { State: LaunchState.Running } l)
             throw new InvalidOperationException($"{l.Game.Name} is running from a cloud drive. Close it, then try again.");
 
+        await _syncDrivesGate.WaitAsync(ct);
+        try
+        {
+            await SyncStandardDrivesCoreAsync(rclone, removeUnfinishedLogins, ct);
+        }
+        finally
+        {
+            _syncDrivesGate.Release();
+        }
+    }
+
+    private async Task SyncStandardDrivesCoreAsync(RcloneInfo rclone, bool removeUnfinishedLogins, CancellationToken ct)
+    {
         await RefreshRemotesAsync(ct);
         // Entries without a type are leftovers of removed accounts; they must not show up as accounts.
         foreach (var broken in Remotes.Where(r => string.IsNullOrWhiteSpace(r.Type)).ToList())
@@ -440,17 +510,21 @@ public sealed class AppHost : IAsyncDisposable
             return;
         }
 
-        var combined = CombinedRemoteSpec(accounts.Select(r => r.Name).ToList(), readOnly);
-        var combineUpstreams = string.Join(' ', accounts.Select(r => $"{FolderName(AccountName(r.Name))}={r.Name}:"));
+        var orderedNames = UploadRoutingSettings.OrderRemotes(accounts.Select(r => r.Name).ToList(), Settings.UploadRouting);
+        var createPolicy = UploadRoutingModes.Normalize(Settings.UploadRouting.Mode);
+        var combined = CombinedRemoteSpec(orderedNames, readOnly, RemoteFsTarget);
+        var combineUpstreams = string.Join(' ', orderedNames.Select(r => $"{FolderName(AccountName(r))}={RemoteFsTarget(r)}"));
         var combinedNow = combined.Type == "alias"
             ? RcloneConfigService.Aliases(dump).FirstOrDefault(a => a.Name == CombinedRemote).Target
             : RcloneConfigService.Unions(dump).FirstOrDefault(u => u.Name == CombinedRemote).Upstreams;
-        var unionChanged = combinedNow != combined.Value;
+        var createPolicyNow = RcloneConfigService.UnionCreatePolicy(dump, CombinedRemote);
+        var unionChanged = combinedNow != combined.Value
+            || (combined.Type == "union" && !string.Equals(createPolicyNow, createPolicy, StringComparison.OrdinalIgnoreCase));
         var combineChanged = RcloneConfigService.Combines(dump).FirstOrDefault(u => u.Name == SingleRemote).Upstreams != combineUpstreams;
         if (unionChanged)
             await RcloneConfig.WriteRemoteAsync(rclone, CombinedRemote, combined.Type, combined.Type == "alias"
                 ? [(combined.Key, combined.Value)]
-                : [(combined.Key, combined.Value), ("action_policy", "epmfs"), ("create_policy", "mfs"), ("search_policy", "ff")], ct);
+                : [(combined.Key, combined.Value), ("action_policy", "epmfs"), ("create_policy", createPolicy), ("search_policy", "ff")], ct);
         if (combineChanged)
             await RcloneConfig.WriteRemoteAsync(rclone, SingleRemote, "combine", [("upstreams", combineUpstreams)], ct);
         await RefreshRemotesAsync(ct);
@@ -488,10 +562,68 @@ public sealed class AppHost : IAsyncDisposable
     /// are shown in it but never chosen for new files (":ro"). rclone refuses a union of a single account ("union
     /// can't point to a single upstream"), so one account is exposed through an alias of that account instead.
     /// </summary>
+    /// <summary>The rclone fs path for a remote: its root ("remote:") or configured S3 bucket ("remote:bucket").</summary>
+    public string RemoteFsTarget(string remote) =>
+        Settings.S3Accounts.TryGetValue(remote, out var s3) && !string.IsNullOrWhiteSpace(s3.Bucket)
+            ? $"{remote}:{s3.Bucket.Trim('/')}"
+            : remote + ":";
+
     public static (string Type, string Key, string Value) CombinedRemoteSpec(IReadOnlyList<string> accounts, IReadOnlyCollection<string> readOnly) =>
+        CombinedRemoteSpec(accounts, readOnly, null);
+
+    public static (string Type, string Key, string Value) CombinedRemoteSpec(IReadOnlyList<string> accounts, IReadOnlyCollection<string> readOnly, Func<string, string>? targetFor) =>
         accounts.Count == 1
-            ? ("alias", "remote", accounts[0] + ":")
-            : ("union", "upstreams", string.Join(' ', accounts.Select(a => a + (readOnly.Contains(a) ? "::ro" : ":"))));
+            ? ("alias", "remote", targetFor?.Invoke(accounts[0]) ?? accounts[0] + ":")
+            : ("union", "upstreams", string.Join(' ', accounts.Select(a => (targetFor?.Invoke(a) ?? a + ":") + (readOnly.Contains(a) ? ":ro" : ""))));
+
+    /// <summary>Enriches live rclone account info with user-configured S3 bucket metadata and optional quota cap.</summary>
+    private CloudAccountInfo EnrichAccountInfo(CloudAccountInfo info)
+    {
+        if (!Settings.S3Accounts.TryGetValue(info.Remote, out var meta)) return info;
+        var displayName = string.IsNullOrWhiteSpace(info.DisplayName) ? $"{meta.Provider} · {meta.Bucket}" : info.DisplayName;
+        if (info.TotalBytes is null && meta.QuotaBytes is { } quota && quota > 0)
+        {
+            long? free = info.UsedBytes is { } used ? Math.Max(0, quota - used) : null;
+            return info with { Email = info.Email ?? displayName, DisplayName = displayName, TotalBytes = quota, FreeBytes = free };
+        }
+        return info with { Email = info.Email ?? displayName, DisplayName = displayName };
+    }
+
+    /// <summary>Updates the upload routing policy (and optional account priority list) and syncs the combined union drive.</summary>
+    public Task SetUploadRoutingAsync(string? mode, IEnumerable<string>? priorityRemotes = null, CancellationToken ct = default) =>
+        SetUploadRoutingAsync(mode, priorityRemotes, waitForMount: true, ct);
+
+    public async Task SetUploadRoutingAsync(string? mode, IEnumerable<string>? priorityRemotes, bool waitForMount, CancellationToken ct = default)
+    {
+        if (mode != null) Settings.UploadRouting.Mode = UploadRoutingModes.Normalize(mode);
+        if (priorityRemotes != null)
+        {
+            Settings.UploadRouting.PriorityRemotes = priorityRemotes
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .Select(r => r.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        SaveSettings();
+        StateChanged?.Invoke();
+        if (Rclone is null) return;
+
+        if (waitForMount)
+        {
+            await SyncStandardDrivesAsync(ct);
+        }
+        else
+        {
+            var bgCt = _shutdownCts.Token;
+            _ = Task.Run(async () =>
+            {
+                try { await SyncStandardDrivesAsync(bgCt); }
+                catch (OperationCanceledException) { }
+                catch (ObjectDisposedException) { }
+                catch (Exception ex) { _log.LogWarning("Background upload routing sync failed: {Error}", ex.Message); }
+            }, CancellationToken.None);
+        }
+    }
 
     private MountDefinition StandardDrive(string id, string displayName, string remote, char preferredLetter)
     {
@@ -834,6 +966,7 @@ public sealed class AppHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        try { _shutdownCts.Cancel(); } catch { }
         if (_remotePcs != null) await _remotePcs.DisposeAsync();
         _diskTimer?.Dispose();
         Mirror.Dispose();

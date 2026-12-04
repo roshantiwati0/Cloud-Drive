@@ -20,24 +20,23 @@ public static class WinFspOffer
     /// </summary>
     public static async Task<bool> EnsureAsync(AppHost host, bool evenAfterNo)
     {
-        if (WinFspSetup.Installed) return true;
+        if (WinFspSetup.Installed)
+        {
+            WinFspSetup.HideFromInstalledApps("WinFsp");
+            return true;
+        }
         if (_asking) return false;
         var owner = Application.Current?.MainWindow;
-        if (WinFspSetup.BundledInstaller() == null)
-        {
-            // An older or hand-copied app folder without the installer: say where to get it.
-            if (evenAfterNo && owner != null)
-                MessageBox.Show(owner, T("Cloud drives need WinFsp, and it is not installed on this PC. Get it from https://winfsp.dev/rel/ and start Cloud-SSD again."),
-                    "Cloud-SSD", MessageBoxButton.OK, MessageBoxImage.Information);
-            return false;
-        }
+        var hasBundled = WinFspSetup.BundledInstaller(null, host.Paths.DataRoot) != null;
         if (!evenAfterNo && host.Settings.WinFspOfferDeclined) return false;
         _asking = true;
         try
         {
+            var prompt = hasBundled
+                ? T("Cloud drives (Z:, Y:) need Cloud-SSD's internal virtual drive driver, which is missing on this PC.\n\nRepair it silently now? Windows asks for your permission once.")
+                : T("Cloud drives (Z:, Y:) need Cloud-SSD's internal virtual drive driver, which is missing.\n\nDownload and configure it silently inside Cloud-SSD now? Windows asks for your permission once.");
             var answer = owner != null
-                ? MessageBox.Show(owner, T("Cloud drives (Z:, Y:) need WinFsp, a small Windows driver, and it is not installed on this PC.\n\nInstall it now? It comes with Cloud-SSD; Windows asks for your permission once."),
-                    "Cloud-SSD", MessageBoxButton.YesNo, MessageBoxImage.Question)
+                ? MessageBox.Show(owner, prompt, "Cloud-SSD", MessageBoxButton.YesNo, MessageBoxImage.Question)
                 : MessageBoxResult.No;
             if (answer != MessageBoxResult.Yes)
             {
@@ -45,8 +44,8 @@ public static class WinFspOffer
                 host.SaveSettings();
                 return false;
             }
-            var result = await WinFspSetup.InstallAsync();
-            if (result.Installed)
+            var (ok, msg) = await host.Repair.RepairWinFspAsync();
+            if (ok)
             {
                 host.Settings.WinFspOfferDeclined = false;
                 host.SaveSettings();
@@ -54,12 +53,7 @@ public static class WinFspOffer
                 return true;
             }
             if (owner != null)
-                MessageBox.Show(owner, result.Outcome switch
-                {
-                    "declined" => T("WinFsp was not installed: Windows' question was answered with No. Cloud drives stay off until it is installed."),
-                    "not-genuine" => T("The WinFsp installer that came with Cloud-SSD is not the genuine one, so it was not run. Install Cloud-SSD again from its original download."),
-                    _ => T("WinFsp could not be installed. Try again, or get it from https://winfsp.dev/rel/")
-                }, "Cloud-SSD", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(owner, msg, "Cloud-SSD", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
         finally { _asking = false; }

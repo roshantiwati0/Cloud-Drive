@@ -152,4 +152,19 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 $setup = Join-Path $dist "Cloud-SSD-$Version-setup.exe"
 $setupHash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 Set-Content "$setup.sha256" "$setupHash  Cloud-SSD-$Version-setup.exe"
-Write-Host "Installer: $setup ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)`nSHA256: $setupHash" -ForegroundColor Green
+$setupSize = (Get-Item $setup).Length
+Write-Host "Installer: $setup ($([math]::Round($setupSize / 1MB, 1)) MB)`nSHA256: $setupHash" -ForegroundColor Green
+
+# 9. Update repo update-manifest.json so private/public GitHub repo manifest checks stay exact.
+$manifestPath = Join-Path $repo "update-manifest.json"
+$manifest = [ordered]@{
+    version = $Version
+    fileName = "Cloud-SSD-$Version-setup.exe"
+    repoFilePath = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-$Version-setup.exe"
+    sha256 = $setupHash
+    sizeBytes = $setupSize
+    apkVersion = "0.12.0"
+    apkUrl = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk"
+    releaseNotes = "Cloud-SSD $Version release with hidden bundled dependencies and GitHub self-updater."
+}
+$manifest | ConvertTo-Json -Depth 4 | Set-Content $manifestPath -Encoding UTF8

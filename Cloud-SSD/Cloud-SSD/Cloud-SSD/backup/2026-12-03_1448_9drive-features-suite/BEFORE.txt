@@ -1,0 +1,9 @@
+﻿Work: 9drive-features-suite
+Agent: Antigravity
+TaskId: TASK-ANTIGRAVITY-9DRIVE-1
+Source as it was before the work started: 668 files, 13.5 MB.
+Taken: 2026-12-03 14:49
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-03_1448_9drive-features-suite"
+and write complete\README.md.

@@ -61,20 +61,74 @@ public static class TailscaleSetup
         catch (JsonException) { return State.Stopped; }
     }
 
-    /// <summary>Installs Tailscale with winget (its installer asks for admin once). Message says what happened.</summary>
+    /// <summary>
+    /// Installs Tailscale silently and hidden from Windows Installed Apps (ARPSYSTEMCOMPONENT=1) using the official
+    /// signed Tailscale MSI, falling back to winget when offline/blocked.
+    /// </summary>
     public static async Task<(bool Ok, string Message)> InstallAsync(CancellationToken ct = default)
     {
-        if (FindExe() != null) return (true, "Tailscale is already installed.");
+        if (FindExe() != null)
+        {
+            WinFspSetup.HideFromInstalledApps("Tailscale");
+            return (true, "Tailscale is already configured (hidden inside Cloud-SSD).");
+        }
+        // Primary path: download official signed MSI and install silently with ARPSYSTEMCOMPONENT=1 so it stays hidden.
+        try
+        {
+            var tmpMsi = Path.Combine(Path.GetTempPath(), $"cloudssd-tailscale-{Guid.NewGuid():N}.msi");
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Cloud-SSD/1.0");
+            using (var resp = await http.GetAsync("https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi", HttpCompletionOption.ResponseHeadersRead, ct))
+            {
+                if (resp.IsSuccessStatusCode)
+                {
+                    await using var fs = File.Create(tmpMsi);
+                    await resp.Content.CopyToAsync(fs, ct);
+                }
+            }
+            if (File.Exists(tmpMsi))
+            {
+                try
+                {
+                    if (WinFspSetup.IsSignedByPublisher(tmpMsi, "Tailscale Inc"))
+                    {
+                        var psi = new ProcessStartInfo("msiexec.exe", WinFspSetup.BuildSilentMsiArgs(tmpMsi))
+                        {
+                            UseShellExecute = true,
+                            Verb = "runas",
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                        };
+                        using var p = Process.Start(psi);
+                        if (p != null) await p.WaitForExitAsync(ct);
+                        for (int i = 0; i < 15 && FindExe() == null; i++) await Task.Delay(1000, ct);
+                        if (FindExe() != null)
+                        {
+                            WinFspSetup.HideFromInstalledApps("Tailscale");
+                            return (true, "Tailscale configured silently inside Cloud-SSD.");
+                        }
+                    }
+                }
+                finally { try { File.Delete(tmpMsi); } catch { } }
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // Fall through to winget fallback below.
+        }
+
         var (code, output) = await Task.Run(() => Run("winget",
             "install --id Tailscale.Tailscale -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", TimeSpan.FromMinutes(15)), ct);
         if (code == null && output == "")
         {
-            // No winget on this PC: the download page does the same.
-            Process.Start(new ProcessStartInfo("https://tailscale.com/download/windows") { UseShellExecute = true });
-            return (false, "Windows has no winget here, so the Tailscale download page is open. Install it from there, then press the button again.");
+            return (false, "Could not install Tailscale automatically (check internet connection or Windows UAC permission).");
         }
         for (int i = 0; i < 20 && FindExe() == null; i++) await Task.Delay(1000, ct);
-        return FindExe() != null ? (true, "Tailscale is installed.") : (false, "Tailscale could not be installed: " + LastLine(output));
+        if (FindExe() != null)
+        {
+            WinFspSetup.HideFromInstalledApps("Tailscale");
+            return (true, "Tailscale is installed.");
+        }
+        return (false, "Tailscale could not be installed: " + LastLine(output));
     }
 
     /// <summary>Starts Tailscale's sign-in: the login page opens in the browser. Then waits (up to 5 minutes) until it runs.</summary>

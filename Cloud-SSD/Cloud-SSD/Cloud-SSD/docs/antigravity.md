@@ -415,3 +415,46 @@ Poore project aur compiled binary files ki gehri jaanch ki gayi:
   - Built official `Cloud-SSD-0.9.0-setup.exe` (68.3 MB) and `Cloud-SSD-0.9.0-win-x64.zip` (92.7 MB).
   - Installed latest build to `%LOCALAPPDATA%\Programs\Cloud-SSD\` and launched the app.
 - **Next Steps / Remaining Work:** App is running live with mounted virtual drives Y: and Z:.
+
+---
+
+### [TASK-ANTIGRAVITY-9DRIVE-1] Full 9Drive Feature Integration (5 Modules) + Virtual Phone E2E + Release Build
+- **Date & Time:** 2026-12-03 14:48 - 2026-12-04 01:24 IST
+- **Agent & Model:** Antigravity
+- **Prompt:** Integrate recommended features from `zenhosta/9drive` module-by-module into Cloud-SSD, test every module thoroughly (including a virtual phone E2E test), build release, and install.
+- **Backup Folder:** `backup/2026-12-03_1448_9drive-features-suite` (`complete\files` verified, `Result: APPROVED`)
+- **Validation Result:**
+  - `node --test tests/mobile-js/*.test.js` -> **48/48 passed**
+  - `dotnet build CloudSSD.slnx` -> **0 errors, 0 warnings**
+  - `dotnet test tests/CloudSSD.Tests` -> **708/708 passed, 0 failed, 0 skipped**
+  - Virtual Phone E2E (390×844 headless Edge CDP + `TestPc` bridge on 8092 + `cpx` CLI) -> **All E2E checks passed**
+- **Summary of Changes:**
+  1. **Upload Routing Policy & Visual Quota Tracker:** Configurable rclone union `create_policy` (`mfs`, `lus`, `ff`, `rand`) + custom account priority ordering (`▲`/`▼`), color-coded quota progress bars (green/amber/red) + aggregate quota summary across Desktop (`CloudDrivesView`), Mobile (`#cloud-modal`), Bridge (`/api/storage/quota`, `/api/storage/routing`), and `AppHost`.
+  2. **Native S3 / Cloudflare R2 / MinIO / B2 / Wasabi Provider:** Added `S3Connector` (`rclone rcd` + DPAPI config + bucket reachability verification), promoted `"s3"` in `ProviderRegistry` to `Supported`, added 4th `"S3 / R2 Bucket"` tab in `ConnectDriveWindow.xaml(.cs)`, and added `RemoteFsTarget` / `S3Accounts` bucket mounting & optional quota cap enrichment.
+  3. **Public Share Links UI + Built-in Web Viewer (`/v/{id}` & `/embed`):** Exposed `/api/links`, `/api/links/create`, `/api/links/revoke`, added `ShareLinkWindow.cs`, wired Share Link into `SsdFilesView.cs` & Mobile `fs.js`, and built dark HTML5 viewer at `/v/{id}` and `/v/{id}/embed` (`?inline=1` preview preserves `MaxDownloads=1`, `?dl=1` triggers download; `/s/{id}` stays raw-compatible).
+  4. **Desktop File Manager (`SsdFilesView`) + Batch ZIP + Search/Activity/Trash:** Added search bar, deep subfolder search, file type filter, New Folder, Rename, Move, Delete, multi-select Download ZIP (`ZipArchive`), and selected Details bar to `SsdFilesView.cs`; added Mobile multi-select `ZIP` button, `/api/fs/batch-zip`, extended `/api/fs/search` (`kind`, `minSize`, `maxSize`), `/api/activity/logs`, and `/api/trash/{list,restore,empty}`.
+  5. **Developer Upload API + Config Backup/Restore + CLI:** Added SHA-256 `ApiKeyStore` (`cssd_live_` bearer tokens), zero-RAM-buffering streaming `POST /api/v1/uploads` (raw + `multipart/form-data`), `ConfigBackupService` (.zip export & safe pre-snapshot restore), Settings UI cards (`SettingsView.xaml`, `ConfigViewModels.cs`), and `cpx` commands (`quota`, `routing`, `share`, `apikeys`).
+  6. **Release & Install:** Built `Cloud-SSD-0.9.0-win-x64.zip` (96 MB) & `Cloud-SSD-0.9.0-setup.exe` (70.8 MB), synced to `releases\`, installed to `%LOCALAPPDATA%\Programs\Cloud-SSD\`, launched app and verified live `cpx` CLI commands.
+
+---
+
+### [TASK-ANTIGRAVITY-UPDATER-1] Hidden Internal Dependencies + Self-Repair + GitHub Plugin-Gated Auto-Updater
+- **Date & Time:** 2026-12-04 02:19 - 02:45 IST
+- **Agent & Model:** Antigravity
+- **Prompt:** Hide all dependency apps inside Cloud-SSD (no separate visible apps/packages, self-repair if missing) and build a GitHub auto-update system with a plugin/MCP-style connection gate supporting both private and public GitHub repositories.
+- **Files Inspected:** `RULE.md`, `docs/CHALU_KAAM.md`, `installer/CloudSSD.iss`, `installer/Install-CloudSSD.ps1`, `installer/build-release.ps1`, `src/CloudSSD.App/WinFspSetup.cs`, `src/CloudSSD.App/TailscaleSetup.cs`, `src/CloudSSD.App/AppHost.cs`, `src/CloudSSD.Core/Settings.cs`, `src/CloudSSD.Desktop/WinFspOffer.cs`, `src/CloudSSD.Desktop/MainWindow.xaml.cs`, `src/CloudSSD.Desktop/Views/SettingsView.xaml`, `src/CloudSSD.Desktop/Views/DiagnosticsView.xaml`, `src/CloudSSD.Desktop/ViewModels/ConfigViewModels.cs`, `src/CloudSSD.Cli/Commands.cs`, `src/CloudSSD.Cli/Program.cs`, `src/CloudSSD.Cli/Views.cs`
+- **Files Created / Modified:**
+  - `installer/CloudSSD.iss` & `installer/Install-CloudSSD.ps1` (Silent `WinFsp` install `/qn /norestart ARPSYSTEMCOMPONENT=1` + `SystemComponent=1` Uninstall key hiding)
+  - `src/CloudSSD.App/WinFspSetup.cs` & `src/CloudSSD.Desktop/WinFspOffer.cs` (Silent hidden WinFsp install + `HideFromInstalledApps` + `IsSignedByPublisher` Authenticode verification)
+  - `src/CloudSSD.App/TailscaleSetup.cs` (Silent official signed Tailscale MSI install with `ARPSYSTEMCOMPONENT=1`, winget fallback)
+  - `src/CloudSSD.App/DependencyRepairService.cs` (Self-healing restore/install for `rclone.exe` via SHA256SUMS, signed `WinFsp` MSI, and signed `vc_redist.x64.exe`)
+  - `src/CloudSSD.Core/Settings.cs` (`UpdateSettings` with DPAPI-protected GitHub token, OAuth Client ID, `RequirePluginConnection` gate, repo/branch/manifest config)
+  - `src/CloudSSD.App/GitHubUpdateService.cs` (Plugin-gated GitHub connector: Token + OAuth Device Flow, `/releases/latest` + private-repo asset API + `update-manifest.json` fallback, SHA-256 + PE/ZIP header verification, safe unmount handover & silent self-update script)
+  - `src/CloudSSD.App/AppHost.cs` (Auto-repair missing `rclone.exe` on startup, `PrepareForUpdateAsync()`, `Repair` & `Updater` properties)
+  - `src/CloudSSD.Desktop/ViewModels/ConfigViewModels.cs`, `Views/SettingsView.xaml`, `Views/DiagnosticsView.xaml`, `MainWindow.xaml.cs` (GitHub Plugin & Auto-Updates settings card, Repair Missing Components button, non-blocking startup update notification)
+  - `src/CloudSSD.Cli/UpdateCli.cs`, `Commands.cs`, `Program.cs`, `Views.cs` (`cpx update status|check|connect|disconnect|gate|apply`, `cpx deps --repair`)
+  - `update-manifest.json` & `installer/build-release.ps1` (Auto-generates `update-manifest.json` with exact SHA-256 and byte size)
+  - `tests/CloudSSD.Tests/GitHubUpdateAndDepsTests.cs` (6 new unit tests covering hidden MSI args, SHA256SUMS parsing, plugin lock gate, private-repo bearer auth & asset API download, public manifest fallback + bad-checksum rejection, version comparison)
+- **Backup Folder:** `backup/2026-12-04_0219_hidden-deps-and-github-updater`
+- **Validation Result:** APPROVED (`dotnet build CloudSSD.slnx` 0 warnings/0 errors; `dotnet test tests/CloudSSD.Tests` 714/714 passed; `build-release.ps1` + `cpx deps` + `cpx update status` verified)
+- **Summary of Changes:** Bundled dependencies stay hidden from Windows Installed Apps (`ARPSYSTEMCOMPONENT=1` + `SystemComponent=1`) with automatic self-repair, and Cloud-SSD now has a GitHub plugin-gated auto-updater supporting both private and public GitHub repositories.

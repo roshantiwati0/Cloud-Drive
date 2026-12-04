@@ -1,0 +1,9 @@
+﻿{
+    "name":  "apps-open-from-cloud-froze-window",
+    "agent":  "Claude",
+    "taskId":  "TASK-CLAUDE-APPS-2",
+    "prompt":  "antigravity ya minimax ka test karo: cloud wala program kholne par window atakti thi",
+    "startTime":  "2026-11-25T20:12:47.5337386+05:30",
+    "backupDir":  "2026-11-25_2012_apps-open-from-cloud-froze-window",
+    "fileCount":  668
+}

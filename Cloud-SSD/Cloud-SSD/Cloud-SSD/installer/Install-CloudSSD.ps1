@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Installs Cloud-SSD for the current Windows user (no administrator rights needed).
 .DESCRIPTION
@@ -95,19 +95,19 @@ Write-Host ""
 Write-Host "Cloud-SSD $version installed." -ForegroundColor Green
 $msi = Get-ChildItem (Join-Path $src "tools\winfsp") -Filter "winfsp*.msi" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
 if (-not $winfsp -and $msi -and -not $SkipWinFsp -and -not $Quiet) {
-    # The official installer comes in this folder: run it (Windows asks for permission once). Only the genuine one.
+    # The official installer comes in this folder: install silently and hide from Installed Apps (ARPSYSTEMCOMPONENT=1).
     $sig = Get-AuthenticodeSignature $msi.FullName
     if ($sig.Status -eq "Valid" -and $sig.SignerCertificate.Subject -match "NAVIMATICS LLC") {
-        Write-Host "Installing WinFsp (needed for the virtual drive) - please approve the Windows prompt..."
+        Write-Host "Configuring Cloud-SSD internal virtual drive driver (silently) - please approve the Windows prompt..."
         try {
-            $p = Start-Process msiexec.exe -ArgumentList "/i `"$($msi.FullName)`" /passive /norestart" -Verb RunAs -Wait -PassThru
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$($msi.FullName)`" /qn /norestart ARPSYSTEMCOMPONENT=1" -Verb RunAs -Wait -PassThru
             $winfsp = Test-Path "${env:ProgramFiles(x86)}\WinFsp\bin\winfsp-x64.dll"
-        } catch { Write-Host "WinFsp was not installed (the Windows prompt was declined)." -ForegroundColor Yellow }
-    } else { Write-Host "The WinFsp installer in this folder is not the genuine one; it was not run." -ForegroundColor Yellow }
+        } catch { Write-Host "Internal virtual drive driver was not configured (the Windows prompt was declined)." -ForegroundColor Yellow }
+    } else { Write-Host "The bundled WinFsp installer is not genuine; it was not run." -ForegroundColor Yellow }
 }
 if (-not $winfsp) {
-    Write-Host "WinFsp is NOT installed. The virtual drive needs it." -ForegroundColor Yellow
-    Write-Host "  Cloud-SSD offers to install it when it starts (or run: winget install WinFsp.WinFsp)"
-} else { Write-Host "WinFsp: found." }
+    Write-Host "Internal virtual drive driver is NOT configured yet." -ForegroundColor Yellow
+    Write-Host "  Cloud-SSD will repair/install it automatically when it starts."
+} else { Write-Host "Internal virtual drive driver: ready (hidden inside Cloud-SSD)." }
 Write-Host "Start Cloud-SSD from the Start menu."
 if (-not $Quiet) { Start-Process $exe }

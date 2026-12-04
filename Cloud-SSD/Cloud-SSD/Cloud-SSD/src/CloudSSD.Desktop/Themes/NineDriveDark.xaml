@@ -1,0 +1,93 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 9Drive Dark Glass palette: matches zenhosta/9drive style.css :root.dark -->
+    <Color x:Key="BgColor">#090D16</Color>
+    <Color x:Key="SurfaceColor">#B312182B</Color>
+    <Color x:Key="Surface2Color">#14FFFFFF</Color>
+    <Color x:Key="Surface3Color">#24FFFFFF</Color>
+    <Color x:Key="BorderColor">#22FFFFFF</Color>
+    <Color x:Key="TextColor">#F1F5F9</Color>
+    <Color x:Key="MutedColor">#94A3B8</Color>
+    <Color x:Key="DimColor">#7C8BA1</Color>
+    <Color x:Key="AccentColor">#6366F1</Color>
+    <Color x:Key="AccentHoverColor">#818CF8</Color>
+    <Color x:Key="AccentPressedColor">#4F46E5</Color>
+    <Color x:Key="PurpleColor">#A855F7</Color>
+    <Color x:Key="SuccessColor">#10B981</Color>
+    <Color x:Key="WarningColor">#FBBF24</Color>
+    <Color x:Key="DangerColor">#F43F5E</Color>
+    <Color x:Key="GridLineColor">#24FFFFFF</Color>
+
+    <!-- Multi-orb ambient radial mesh backdrop matching 9drive/src/style.css -->
+    <DrawingBrush x:Key="Bg" Stretch="Fill">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#090D16">
+                    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,100,100" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <RadialGradientBrush Center="0.06,0.06" GradientOrigin="0.06,0.06" RadiusX="0.6" RadiusY="0.6">
+                            <GradientStop Color="#386366F1" Offset="0" />
+                            <GradientStop Color="#006366F1" Offset="1" />
+                        </RadialGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,100,100" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <RadialGradientBrush Center="0.94,0.08" GradientOrigin="0.94,0.08" RadiusX="0.55" RadiusY="0.55">
+                            <GradientStop Color="#26F43F5E" Offset="0" />
+                            <GradientStop Color="#00F43F5E" Offset="1" />
+                        </RadialGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,100,100" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <RadialGradientBrush Center="0.5,0.96" GradientOrigin="0.5,0.96" RadiusX="0.58" RadiusY="0.55">
+                            <GradientStop Color="#2210B981" Offset="0" />
+                            <GradientStop Color="#0010B981" Offset="1" />
+                        </RadialGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,100,100" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <SolidColorBrush x:Key="Surface" Color="{StaticResource SurfaceColor}" />
+    <SolidColorBrush x:Key="Surface2" Color="#11FFFFFF" />
+    <SolidColorBrush x:Key="Surface3" Color="#20FFFFFF" />
+    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
+    <SolidColorBrush x:Key="Text" Color="{StaticResource TextColor}" />
+    <SolidColorBrush x:Key="Muted" Color="{StaticResource MutedColor}" />
+    <SolidColorBrush x:Key="Dim" Color="{StaticResource DimColor}" />
+    <SolidColorBrush x:Key="Accent" Color="#818CF8" />
+    <SolidColorBrush x:Key="AccentHover" Color="#A5B4FC" />
+    <SolidColorBrush x:Key="AccentPressed" Color="#4F46E5" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#266366F1" />
+    <SolidColorBrush x:Key="Purple" Color="#C084FC" />
+    <SolidColorBrush x:Key="PurpleSoft" Color="#24A855F7" />
+    <SolidColorBrush x:Key="Success" Color="#34D399" />
+    <SolidColorBrush x:Key="Warning" Color="#FBBF24" />
+    <SolidColorBrush x:Key="Danger" Color="#FB7185" />
+    <SolidColorBrush x:Key="GridLine" Color="{StaticResource GridLineColor}" />
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="OnAccentMuted" Color="#C7D2FE" />
+    <SolidColorBrush x:Key="BandBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="BandText" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="BandTextMuted" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="BandHover" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="SidebarBg" Color="#B00A0F1C" />
+    <SolidColorBrush x:Key="ActiveNavIndicator" Color="#6366F1" />
+    <SolidColorBrush x:Key="NavActiveText" Color="#F8FAFC" />
+    <LinearGradientBrush x:Key="NavActiveBg" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2C6366F1" Offset="0" />
+        <GradientStop Color="#12F43F5E" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryBg" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#6366F1" Offset="0" />
+        <GradientStop Color="#4F46E5" Offset="1" />
+    </LinearGradientBrush>
+</ResourceDictionary>

@@ -1,0 +1,9 @@
+﻿{
+    "name":  "phone-pc-transfer-bina-internet",
+    "agent":  "Claude",
+    "taskId":  "TASK-CLAUDE-OFFLINE-XFER",
+    "prompt":  "",
+    "startTime":  "2026-11-25T19:19:19.5053932+05:30",
+    "backupDir":  "2026-11-25_1919_phone-pc-transfer-bina-internet",
+    "fileCount":  668
+}

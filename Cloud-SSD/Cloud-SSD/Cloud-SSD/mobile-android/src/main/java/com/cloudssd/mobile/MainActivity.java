@@ -369,7 +369,9 @@ public class MainActivity extends Activity {
         public String getAppInfo() {
             JSONObject o = new JSONObject();
             try {
-                o.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                o.put("version", pi.versionName);
+                o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
                 o.put("model", Build.MODEL);
                 o.put("manufacturer", Build.MANUFACTURER);
                 o.put("android", Build.VERSION.RELEASE);
@@ -1755,6 +1757,93 @@ public class MainActivity extends Activity {
                 toast("Open Settings → Developer options → Running services");
             });
         }
+
+        /** Downloads an updated APK from the connected PC and launches Android's package installer. */
+        @JavascriptInterface
+        public void installApkUpdate(final String downloadUrl, final String expectedSha256) {
+            if (downloadUrl == null || downloadUrl.trim().isEmpty()) return;
+            worker.execute(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                        emitUpdate("permission", 0, null);
+                        runOnUiThread(() -> {
+                            try {
+                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                            } catch (Exception ignored) { }
+                        });
+                        return;
+                    }
+                    File out = ApkUpdateProvider.targetFile(MainActivity.this);
+                    File tmp = new File(out.getParentFile(), "download.apk.tmp");
+                    HttpURLConnection conn = (HttpURLConnection) new URL(downloadUrl).openConnection();
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(60000);
+                    int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        emitUpdate("error", 0, "HTTP " + code);
+                        return;
+                    }
+                    long total = conn.getContentLengthLong();
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    long got = 0;
+                    int lastPct = -1;
+                    try (InputStream in = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[32768];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            fos.write(buf, 0, n);
+                            md.update(buf, 0, n);
+                            got += n;
+                            if (total > 0) {
+                                int pct = (int) Math.min(99, (got * 100) / total);
+                                if (pct != lastPct && (pct % 10 == 0 || pct == 99)) {
+                                    lastPct = pct;
+                                    emitUpdate("downloading", pct, null);
+                                }
+                            }
+                        }
+                    }
+                    if (expectedSha256 != null && !expectedSha256.trim().isEmpty()) {
+                        byte[] digest = md.digest();
+                        StringBuilder hex = new StringBuilder();
+                        for (byte b : digest) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+                        if (!hex.toString().equalsIgnoreCase(expectedSha256.trim())) {
+                            tmp.delete();
+                            emitUpdate("error", 0, "Checksum mismatch");
+                            return;
+                        }
+                    }
+                    if (out.exists()) out.delete();
+                    if (!tmp.renameTo(out)) {
+                        emitUpdate("error", 0, "Could not save update file");
+                        return;
+                    }
+                    emitUpdate("ready", 100, null);
+                    Uri apkUri = ApkUpdateProvider.uriFor(MainActivity.this);
+                    runOnUiThread(() -> {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(i);
+                        } catch (Exception e) {
+                            emitUpdate("error", 0, e.getMessage());
+                        }
+                    });
+                } catch (Exception e) {
+                    emitUpdate("error", 0, e.getMessage());
+                }
+            });
+        }
+    }
+
+    private void emitUpdate(String state, int pct, String error) {
+        try {
+            JSONObject o = new JSONObject().put("state", state).put("pct", pct);
+            if (error != null) o.put("error", error);
+            emit("update", o);
+        } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------------------ Space & RAM: actions and sharing with the PC
