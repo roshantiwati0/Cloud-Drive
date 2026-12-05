@@ -458,3 +458,22 @@ Poore project aur compiled binary files ki gehri jaanch ki gayi:
 - **Backup Folder:** `backup/2026-12-04_0219_hidden-deps-and-github-updater`
 - **Validation Result:** APPROVED (`dotnet build CloudSSD.slnx` 0 warnings/0 errors; `dotnet test tests/CloudSSD.Tests` 714/714 passed; `build-release.ps1` + `cpx deps` + `cpx update status` verified)
 - **Summary of Changes:** Bundled dependencies stay hidden from Windows Installed Apps (`ARPSYSTEMCOMPONENT=1` + `SystemComponent=1`) with automatic self-repair, and Cloud-SSD now has a GitHub plugin-gated auto-updater supporting both private and public GitHub repositories.
+
+---
+
+### [TASK-ANTIGRAVITY-BGENGINE-1] Always-On Silent Background Storage Engine + Toggleable Tray Icon
+- **Date & Time:** 2026-12-04 09:47 - 10:35 IST
+- **Agent & Model:** Antigravity
+- **Prompt:** Storage hamesha background me run karta rahe (laptop open hote hi seedha UI app na khule), main app alag se jab chaho tab open ho sake, aur ek chhota tray icon show ho jisse Settings se hamesha ke liye invisible/show kar sakein.
+- **Files Inspected:** `RULE.md`, `CloudSSD.slnx`, `src/CloudSSD.Core/Settings.cs`, `src/CloudSSD.App/StartWithWindows.cs`, `src/CloudSSD.App/AppHost.cs`, `src/CloudSSD.Desktop/App.xaml.cs` (untouched per rule), `src/CloudSSD.Desktop/Views/SettingsView.xaml`, `src/CloudSSD.Desktop/ViewModels/ConfigViewModels.cs`, `installer/CloudSSD.iss`, `installer/Install-CloudSSD.ps1`, `installer/Uninstall-CloudSSD.ps1`, `installer/build-release.ps1`
+- **Files Created / Modified:**
+  - `src/CloudSSD.Agent/CloudSSD.Agent.csproj`, `Program.cs`, `TrayIconHost.cs` (New windowless `WinExe` `Cloud-SSD-Storage.exe` using lightweight Win32 `Shell_NotifyIconW` tray icon with `Open Cloud-SSD`, `Hide Tray Icon`, `Stop Storage & Drives`, and `WM_POWERBROADCAST` resume handling)
+  - `src/CloudSSD.Core/Settings.cs` (`BackgroundStorageEnabled`, `ShowBackgroundTrayIcon`)
+  - `src/CloudSSD.App/BackgroundEngineHost.cs`, `StartWithWindows.cs`, `AppHost.cs` (Seamless zero-downtime `instance.lock` handover via `Local\CloudSSD.StorageEngine.Yield` + live `TraySync` signal + Windows Run startup pointing to `Cloud-SSD-Storage.exe` instead of `Cloud-SSD.exe --minimized`)
+  - `src/CloudSSD.Desktop/ViewModels/ConfigViewModels.cs` & `Views/SettingsView.xaml` (Settings checkboxes for background storage + tray icon visibility + "Hide Window & Run Storage in Background" button)
+  - `src/CloudSSD.Cli/EngineCli.cs`, `Commands.cs`, `Program.cs` (`cpx engine status|start|stop|tray <show|hide>`)
+  - `installer/build-release.ps1`, `CloudSSD.iss`, `Install-CloudSSD.ps1`, `Uninstall-CloudSSD.ps1`, `CloudSSD.slnx`
+  - `tests/CloudSSD.Tests/BackgroundEngineTests.cs` (4 unit tests for settings persistence, startup command generation, yield lock handover, and CLI tray toggling)
+- **Backup Folder:** `backup/2026-12-04_0947_background-storage-engine-and-tray`
+- **Validation Result:** APPROVED (`dotnet build CloudSSD.slnx` 0 warnings/0 errors; `dotnet test tests/CloudSSD.Tests` 723/723 passed; `build-release.ps1` zip 92.3 MB, setup.exe 68.9 MB)
+- **Summary of Changes:** Separated the silent always-on storage engine (`Cloud-SSD-Storage.exe`) from the on-demand Desktop UI (`Cloud-SSD.exe`) with zero-downtime drive handover and a Settings-toggleable system tray icon.

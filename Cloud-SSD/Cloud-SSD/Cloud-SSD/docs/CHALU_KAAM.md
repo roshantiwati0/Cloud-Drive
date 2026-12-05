@@ -952,3 +952,14 @@ Plan: `%USERPROFILE%\.claude\plans\mujhepure-app-ko-offilerakna-shimmering-wave.
      - **Private + Public Repo Support:** Token (DPAPI encrypted) ya OAuth Device Flow se private `allproject121/Cloud-Drive` ke Releases / `update-manifest.json` bhi download hote hain; gate off karne par normal public repo mode bhi chalta hai.
      - SHA-256 + PE/ZIP header check ke baad safe drive unmount + silent update + auto-relaunch.
 - **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 96.1 MB, `Cloud-SSD-0.9.0-setup.exe` 70.9 MB, `update-manifest.json` updated). Git push nahi kiya.
+
+---
+
+## Kaam: Always-On Silent Background Storage Engine + Toggleable Tray Icon (Antigravity) - COMPLETE
+
+- **Kab:** 04 Dec 2026 09:47 - 10:35 IST · TASK-ANTIGRAVITY-BGENGINE-1 · backup `backup\2026-12-04_0947_background-storage-engine-and-tray` (APPROVED: 723/723 C#, 0 warnings/errors)
+- **Bana:**
+  1. **Silent Background Engine (`CloudSSD.Agent` -> `Cloud-SSD-Storage.exe`):** Pure Win32 `Shell_NotifyIconW` headless engine (0 WPF/WinForms overhead). Windows startup par ab `Cloud-SSD-Storage.exe` chalta hai, UI window (`Cloud-SSD.exe`) boot par nahi khulti.
+  2. **Seamless Zero-Downtime Handover (`BackgroundEngineHost.cs` + `AppHost.cs`):** `Cloud-SSD.exe` open karte hi background engine `DetachAll()` + `instance.lock` handover karta hai aur UI turant live drives pakad leta hai; UI band karne par background engine wapas silently start ho jata hai (`App.xaml.cs` bilkul untouched).
+  3. **Toggleable System Tray Icon + Settings + CLI:** Settings -> General me `Keep storage running silently in background` aur `Show small system tray icon` checkboxes + `Hide Window & Run Storage in Background` button, aur `cpx engine status|start|stop|tray <show|hide>`.
+- **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 92.3 MB, `Cloud-SSD-0.9.0-setup.exe` 68.9 MB, `update-manifest.json` updated). Git push nahi kiya.

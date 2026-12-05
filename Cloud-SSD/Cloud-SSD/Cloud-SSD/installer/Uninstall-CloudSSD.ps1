@@ -28,8 +28,8 @@ if (-not $Quiet -and -not $PSBoundParameters.ContainsKey('RemoveCache')) {
     $RemoveCache = $a -match '^[yY]'
 }
 
-# 1. Stop the app, then rclone mounts started from this installation
-$ours = { Get-Process Cloud-SSD, CloudPlayX, CloudSSD -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, 'OrdinalIgnoreCase') } }
+# 1. Stop the app, background storage engine, then rclone mounts started from this installation
+$ours = { Get-Process Cloud-SSD, Cloud-SSD-Storage, CloudPlayX, CloudSSD -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, 'OrdinalIgnoreCase') } }
 & $ours | ForEach-Object { $_.CloseMainWindow() | Out-Null; $_.WaitForExit(60000) | Out-Null }
 & $ours | Stop-Process -Force
 $rclones = Get-Process rclone -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installDir, 'OrdinalIgnoreCase') }

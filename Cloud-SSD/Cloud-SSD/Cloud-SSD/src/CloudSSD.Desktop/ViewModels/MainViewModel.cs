@@ -18,6 +18,7 @@ public sealed partial class MainViewModel : ObservableObject
         Hub = new MobileHubViewModel(host, Navigate);
         OtherPcs = new RemotePcsViewModel(host);
         PhoneFiles = new PhoneFilesPageViewModel(host);
+        GeminiChat = new GeminiChatViewModel(host);
         var care = new TabsViewModel(host, "PC care", "\uE7F8",
             new TabEntry("Storage saver", new SmartCacheViewModel(host)),
             new TabEntry("RAM", new MemoryViewModel(host)),
@@ -42,11 +43,18 @@ public sealed partial class MainViewModel : ObservableObject
             if (p is TabsViewModel t) foreach (var e in t.Tabs) { _all.Add(e.Page); _tabOf[e.Page] = t; }
         }
         foreach (var p in Pages) Collect(p);
+        _all.Add(GeminiChat);
+        SyncGeminiTabVisibility();
         _selected = Pages[0];
         host.StateChanged += () => Ui(() =>
         {
+            SyncGeminiTabVisibility();
             Selected.OnStateChanged();
             UpdateStatus(host.Metrics.Latest);
+        });
+        host.GeminiScheduler.TaskCompleted += (task, res) => Ui(() =>
+        {
+            NotificationCenter.Add($"Gemini Task: {task.Title}", res.Length > 140 ? res[..140] + "…" : res, "page:Gemini Chat", "auto");
         });
         host.Metrics.Updated += m => Ui(() =>
         {
@@ -303,6 +311,23 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Other PCs this one uses: shown as a tab of Devices.</summary>
     public RemotePcsViewModel OtherPcs { get; }
     public PhoneFilesPageViewModel PhoneFiles { get; }
+    public GeminiChatViewModel GeminiChat { get; }
+
+    public void SyncGeminiTabVisibility()
+    {
+        var show = Host.Gemini.IsConfigured;
+        var idx = Pages.IndexOf(GeminiChat);
+        if (show && idx < 0)
+        {
+            var insertAt = Math.Max(0, Pages.Count - 1);
+            Pages.Insert(insertAt, GeminiChat);
+        }
+        else if (!show && idx >= 0)
+        {
+            if (Selected == GeminiChat && Pages.Count > 0) Selected = Pages[0];
+            Pages.RemoveAt(idx);
+        }
+    }
 
     /// <summary>The tab Devices should show next ("Devices", "Connect", "Permissions", "Other PCs"); its view takes it and clears it.</summary>
     public string? HubTab { get; set; }

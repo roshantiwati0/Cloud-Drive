@@ -62,6 +62,7 @@ public static class CommandCatalog
         new("start", [], "", "Start the Cloud-SSD app", "Start", "Starting the app"),
         new("stop", [], "", "Close the Cloud-SSD app", "Stop", "Closing the app", Confirm: true),
         new("deps", ["doctor"], "[--repair]", "Check or silently repair internal WinFsp, rclone, VC++", "Check-up", "Checking internal components"),
+        new("engine", ["bg", "service"], "[status|start|stop|tray <show|hide>]", "Control silent background storage engine & tray icon", "Background storage", "Checking background storage"),
         new("update", ["upgrade"], "[status|check|connect|disconnect|gate|apply]", "GitHub plugin connector & self-update", "Updates", "Checking GitHub updates"),
         new("scan", [], "<folder>", "Will this game folder run from the cloud?", "Game scan", "Scanning the game"),
         new("pe", [], "<file.exe>", "What a program needs to start (DLLs)", "Program check", "Reading the program"),

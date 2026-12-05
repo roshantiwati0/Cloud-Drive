@@ -21,7 +21,7 @@ $ErrorActionPreference = "Stop"
 $src = $PSScriptRoot
 if (-not (Test-Path (Join-Path $src "Cloud-SSD.exe")) -and -not (Test-Path (Join-Path $src "CloudPlayX.exe"))) { throw "Run this script from the extracted Cloud-SSD release folder." }
 
-$running = Get-Process Cloud-SSD, CloudPlayX, CloudSSD -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir, 'OrdinalIgnoreCase') }
+$running = Get-Process Cloud-SSD, Cloud-SSD-Storage, CloudPlayX, CloudSSD -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir, 'OrdinalIgnoreCase') }
 if ($running) { throw "Cloud-SSD is running from $InstallDir. Close it first." }
 
 Write-Host "Installing Cloud-SSD to $InstallDir ..."
@@ -77,14 +77,14 @@ try {
     }
 } catch { }
 
-# Start with Windows: the app comes up by itself after every restart, so the cloud drives are back without
-# anyone opening the program by hand. This is the same entry the app's own checkbox writes
-# (CloudSSD.App.StartWithWindows), and Uninstall-CloudSSD.ps1 removes it again.
+# Start with Windows: launch the silent background storage engine on boot so drives stay mounted without opening the UI window.
+$engineExe = Join-Path $InstallDir "Cloud-SSD-Storage.exe"
+$startupTarget = if (Test-Path $engineExe) { '"{0}"' -f $engineExe } else { '"{0}" --minimized' -f $exe }
 try {
     $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     New-Item -Path $runKey -Force | Out-Null
-    Set-ItemProperty -Path $runKey -Name "Cloud-SSD" -Value ('"{0}" --minimized' -f $exe) -Type String
-    Write-Host "Cloud-SSD will now start with Windows (minimized)." -ForegroundColor Green
+    Set-ItemProperty -Path $runKey -Name "Cloud-SSD" -Value $startupTarget -Type String
+    Write-Host "Cloud-SSD background storage will start silently with Windows." -ForegroundColor Green
 } catch {
     Write-Host "Could not add the 'start with Windows' entry: $($_.Exception.Message)" -ForegroundColor Yellow
 }
@@ -109,5 +109,7 @@ if (-not $winfsp) {
     Write-Host "Internal virtual drive driver is NOT configured yet." -ForegroundColor Yellow
     Write-Host "  Cloud-SSD will repair/install it automatically when it starts."
 } else { Write-Host "Internal virtual drive driver: ready (hidden inside Cloud-SSD)." }
-Write-Host "Start Cloud-SSD from the Start menu."
-if (-not $Quiet) { Start-Process $exe }
+Write-Host "Start Cloud-SSD UI anytime from the Start menu (storage runs in the background)."
+if (-not $Quiet) {
+    if (Test-Path $engineExe) { Start-Process $engineExe -WindowStyle Hidden } else { Start-Process $exe }
+}

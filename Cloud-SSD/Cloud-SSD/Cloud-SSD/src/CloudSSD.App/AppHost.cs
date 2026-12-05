@@ -24,6 +24,8 @@ public sealed class AppHost : IAsyncDisposable
     private volatile bool _diskPressure;
     private Timer? _diskTimer;
     private FileStream? _instanceLock;
+    private bool _respawnEngineOnDispose;
+    private bool _updatingInProgress;
 
     private AppHost(AppPaths paths)
     {
@@ -53,6 +55,9 @@ public sealed class AppHost : IAsyncDisposable
         Hybrid = new Hybrid.HybridDriveService(this, LoggerFactory.CreateLogger<Hybrid.HybridDriveService>());
         Space = new SpaceService(this);
         Gemini = new Gemini.GeminiService(this, LoggerFactory.CreateLogger<Gemini.GeminiService>());
+        GeminiStore = new Gemini.GeminiChatStore(paths.DatabaseFile);
+        GeminiChat = new Gemini.GeminiChatService(this, LoggerFactory.CreateLogger<Gemini.GeminiChatService>());
+        GeminiScheduler = new Gemini.GeminiSchedulerService(this, LoggerFactory.CreateLogger<Gemini.GeminiSchedulerService>());
         Repair = new DependencyRepairService(paths, LoggerFactory.CreateLogger<DependencyRepairService>());
         Updater = new GitHubUpdateService(this, LoggerFactory.CreateLogger<GitHubUpdateService>());
         Engine = new StreamingEngine(Settings.Streaming, Settings.Network, Profiles,
@@ -133,6 +138,9 @@ public sealed class AppHost : IAsyncDisposable
     public SpeedGuard Speed { get; }
     public DependencyRepairService Repair { get; }
     public GitHubUpdateService Updater { get; }
+    public Gemini.GeminiChatStore GeminiStore { get; }
+    public Gemini.GeminiChatService GeminiChat { get; }
+    public Gemini.GeminiSchedulerService GeminiScheduler { get; }
 
     public void NotifyStateChanged() => StateChanged?.Invoke();
 
@@ -146,9 +154,12 @@ public sealed class AppHost : IAsyncDisposable
 
     public async Task PrepareForUpdateAsync(CancellationToken ct = default)
     {
+        _updatingInProgress = true;
+        _respawnEngineOnDispose = false;
         try
         {
             _log.LogInformation("Preparing Cloud-SSD for in-place update: unmounting drives safely...");
+            if (BackgroundEngineHost.IsEngineRunning()) BackgroundEngineHost.RequestEngineYield();
             Metrics.Dispose();
             Mirror.Dispose();
             Hybrid.Dispose();
@@ -259,13 +270,31 @@ public sealed class AppHost : IAsyncDisposable
 
     /// <summary>
     /// Prevents two Cloud-SSD instances from owning the same data/cache directories (concurrent cache ownership
-    /// would corrupt rclone's cache). Returns false if another instance holds the lock.
+    /// would corrupt rclone's cache). When the silent background storage engine holds the lock, requests a clean
+    /// zero-downtime handover first so the desktop UI can open immediately.
     /// </summary>
-    public bool TryAcquireInstanceLock()
+    public bool TryAcquireInstanceLock(bool allowEngineYield = true)
+    {
+        var lockFile = Path.Combine(Paths.DataRoot, "instance.lock");
+        if (TryOpenLock(lockFile)) return true;
+
+        if (allowEngineYield && BackgroundEngineHost.IsEngineRunning() && BackgroundEngineHost.RequestEngineYield())
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(8);
+            while (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(50);
+                if (TryOpenLock(lockFile)) return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryOpenLock(string lockFile)
     {
         try
         {
-            _instanceLock = new FileStream(Path.Combine(Paths.DataRoot, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            _instanceLock = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             return true;
         }
         catch (IOException) { return false; }
@@ -274,6 +303,8 @@ public sealed class AppHost : IAsyncDisposable
     public async Task InitializeAsync(bool restoreMounts = true, CancellationToken ct = default)
     {
         _log.LogInformation("Cloud-SSD starting (data root {Root})", Paths.DataRoot);
+        if (restoreMounts && BackgroundEngineHost.IsDesktopProcess())
+            StartWithWindows.MigrateLegacyRunEntry(Settings.BackgroundStorageEnabled);
         if (Settings.MobileBridge.Enabled) MobileBridge.Start();
         Rclone = await RcloneLocator.LocateAsync(Settings.RclonePathOverride, Paths.DataRoot, ct);
         if (Rclone == null && restoreMounts)
@@ -307,6 +338,7 @@ public sealed class AppHost : IAsyncDisposable
         if (restoreMounts) Hybrid.Start();
         if (restoreMounts) ExplorerFolders.Start();
         if (restoreMounts) Speed.Start();
+        if (restoreMounts) GeminiScheduler.Start();
         if (Settings.MobileBridge.Enabled) MobileBridge.Start();
         Metrics.Start();
         StateChanged?.Invoke();
@@ -949,9 +981,15 @@ public sealed class AppHost : IAsyncDisposable
         _ = ga.Server.DisposeAsync();
     }
 
-    public async Task ShutdownAsync(bool keepMounts)
+    public async Task ShutdownAsync(bool keepMounts, bool respawnBackgroundEngine = true)
     {
         Metrics.Dispose();
+        _respawnEngineOnDispose = !_updatingInProgress
+            && respawnBackgroundEngine
+            && keepMounts
+            && Settings.BackgroundStorageEnabled
+            && BackgroundEngineHost.IsDesktopProcess()
+            && BackgroundEngineHost.FindEngineExe() != null;
         if (keepMounts)
         {
             Mounts.DetachAll();
@@ -969,6 +1007,7 @@ public sealed class AppHost : IAsyncDisposable
         try { _shutdownCts.Cancel(); } catch { }
         if (_remotePcs != null) await _remotePcs.DisposeAsync();
         _diskTimer?.Dispose();
+        GeminiScheduler.Dispose();
         Mirror.Dispose();
         Hybrid.Dispose();
         Space.Dispose();
@@ -984,5 +1023,11 @@ public sealed class AppHost : IAsyncDisposable
         CacheIndex.Dispose();
         LoggerFactory.Dispose();
         _instanceLock?.Dispose();
+        _instanceLock = null;
+        if (_respawnEngineOnDispose)
+        {
+            _respawnEngineOnDispose = false;
+            BackgroundEngineHost.LaunchDetached();
+        }
     }
 }

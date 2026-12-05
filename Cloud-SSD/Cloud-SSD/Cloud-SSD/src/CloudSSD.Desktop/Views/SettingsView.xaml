@@ -125,7 +125,11 @@
                             <TextBlock Text="Startup and Connection" Style="{StaticResource H2}" />
                             <CheckBox Content="Auto-reconnect drives on startup" IsChecked="{Binding RestoreMounts}" Margin="0,6" />
                             <CheckBox Content="Keep drives connected after closing (default answer)" IsChecked="{Binding KeepMounts}" Margin="0,6" />
+                            <CheckBox Content="Keep storage running silently in background (open app separately)" IsChecked="{Binding BackgroundStorageEnabled}" Margin="0,6" />
+                            <CheckBox Content="Show small system tray icon while running in background" IsChecked="{Binding ShowBackgroundTrayIcon}" Margin="0,6" />
                             <CheckBox Content="Encrypt the connection config (protected with Windows DPAPI)" IsChecked="{Binding EncryptConfig}" Margin="0,6" />
+                            <Button Content="Hide Window &amp; Run Storage in Background" Command="{Binding SwitchToBackgroundStorageCommand}" Margin="0,8,0,4" HorizontalAlignment="Left" />
+                            <TextBlock Text="{Binding BackgroundEngineSummary}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
                             <TextBlock Text="DATA STORAGE FOLDER" Style="{StaticResource Label}" Margin="0,16,0,4" />
                             <TextBlock Text="{Binding DataRoot}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Muted}" />
                         </StackPanel>
@@ -141,15 +145,18 @@
                 </UniformGrid>
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
-                        <TextBlock Text="✨ Gemini AI Assistant" Style="{StaticResource H2}" />
-                        <TextBlock Text="API KEY (from Google AI Studio - https://aistudio.google.com/apikey)" Style="{StaticResource Label}" Margin="0,8,0,4" />
+                        <TextBlock Text="✨ Gemini AI Assistant &amp; Chat Workspace" Style="{StaticResource H2}" />
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8"
+                                   Text="Adding a valid Gemini API key unlocks the Gemini Chat tab in the sidebar with live models from your key. Removing the key hides the tab." />
+                        <TextBlock Text="API KEY (from Google AI Studio - https://aistudio.google.com/apikey)" Style="{StaticResource Label}" Margin="0,4,0,4" />
                         <DockPanel Margin="0,0,0,10">
-                            <Button Content="Test Connection" Command="{Binding TestGeminiConnectionCommand}" Padding="14,4" DockPanel.Dock="Right" Margin="10,0,0,0" />
+                            <Button Content="Clear Key" Style="{StaticResource Ghost}" Command="{Binding ClearGeminiKeyCommand}" Padding="10,4" DockPanel.Dock="Right" Margin="6,0,0,0" />
+                            <Button Content="Connect &amp; Load Models" Style="{StaticResource Primary}" Command="{Binding TestGeminiConnectionCommand}" Padding="14,4" DockPanel.Dock="Right" Margin="10,0,0,0" />
                             <TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" />
                         </DockPanel>
-                        <TextBlock Text="MODEL (e.g. gemini-4-hydrogen, gemini-3.5-flash-lite)" Style="{StaticResource Label}" Margin="0,4,0,4" />
-                        <TextBox Text="{Binding GeminiModel, UpdateSourceTrigger=PropertyChanged}" Width="240" HorizontalAlignment="Left" Margin="0,0,0,8" />
-                        <TextBlock Text="{Binding GeminiStatusText}" Style="{StaticResource Caption}" />
+                        <TextBlock Text="DEFAULT MODEL (leave blank to auto-pick from your key's live /v1beta/models)" Style="{StaticResource Label}" Margin="0,4,0,4" />
+                        <TextBox Text="{Binding GeminiModel, UpdateSourceTrigger=PropertyChanged}" Width="280" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding GeminiStatusText}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

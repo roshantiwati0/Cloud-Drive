@@ -12,3 +12,4 @@ installer/google-client.json
 mobile-android/google-oauth.json
 mobile-android/build/
 .claude/
+*_wpftmp.csproj

@@ -28,11 +28,16 @@ jobs:
             choco install innosetup --no-progress -y
           }
 
-      - name: Fetch verified rclone and build Windows Setup + ZIP
+      - name: Fetch verified rclone + WinFsp and build Windows Setup + ZIP
         shell: pwsh
         working-directory: Cloud-SSD/Cloud-SSD/Cloud-SSD
         run: |
           powershell -ExecutionPolicy Bypass -File .\installer\fetch-rclone.ps1
+          New-Item -ItemType Directory -Force "tools\winfsp" | Out-Null
+          $winfspMsi = "tools\winfsp\winfsp-2.1.25156.msi"
+          if (-not (Test-Path $winfspMsi)) {
+            Invoke-WebRequest "https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-2.1.25156.msi" -OutFile $winfspMsi -UseBasicParsing
+          }
           powershell -ExecutionPolicy Bypass -File .\installer\build-release.ps1 -Version 0.9.0 -SkipTests
 
       - name: Upload Windows Installer & ZIP to Release
@@ -43,7 +48,7 @@ jobs:
           $tag = "${{ github.event.inputs.tag || 'v0.9.0' }}"
           $dist = "Cloud-SSD/Cloud-SSD/Cloud-SSD/dist"
           $rel = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases"
-          gh release upload $tag `
+          gh release upload $tag -R "${{ github.repository }}" `
             "$dist/Cloud-SSD-0.9.0-setup.exe" `
             "$dist/Cloud-SSD-0.9.0-setup.exe.sha256" `
             "$dist/Cloud-SSD-0.9.0-win-x64.zip" `

@@ -23,9 +23,7 @@ public sealed class GeminiService
         _log = log;
     }
 
-    /// <summary>
-    /// Gets the effective API key from settings or GEMINI_API_KEY environment variable.
-    /// </summary>
+    /// <summary>Gets the effective API key from settings or GEMINI_API_KEY environment variable.</summary>
     public string? GetEffectiveApiKey()
     {
         var key = _host.Settings.Gemini.ApiKey;
@@ -34,12 +32,27 @@ public sealed class GeminiService
         return string.IsNullOrWhiteSpace(envKey) ? null : envKey.Trim();
     }
 
-    /// <summary>Whether a valid Gemini API key is configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetEffectiveApiKey());
+    /// <summary>Gets optional Cloud OAuth token (if user signed in with a Google Cloud OAuth client).</summary>
+    public string? GetEffectiveOAuthToken()
+    {
+        var prot = _host.Settings.Gemini.CloudOAuthTokenProtected;
+        return string.IsNullOrWhiteSpace(prot) ? null : Diagnostics.SecretStore.Unprotect(prot);
+    }
 
-    /// <summary>Active model identifier (default: gemini-4-hydrogen).</summary>
+    /// <summary>Returns (IsBearer, Value) for Gemini API authentication, or null when unconfigured.</summary>
+    public (bool IsBearer, string Value)? GetAuthHeaderOrKey()
+    {
+        if (GetEffectiveApiKey() is { Length: > 0 } k) return (false, k);
+        if (GetEffectiveOAuthToken() is { Length: > 0 } tok) return (true, tok);
+        return null;
+    }
+
+    /// <summary>Whether a Gemini API key or Cloud OAuth token is configured.</summary>
+    public bool IsConfigured => GetAuthHeaderOrKey() != null;
+
+    /// <summary>Active model identifier (resolved dynamically from /v1beta/models if empty).</summary>
     public string Model => string.IsNullOrWhiteSpace(_host.Settings.Gemini.Model)
-        ? "gemini-4-hydrogen"
+        ? (_host.GeminiChat.AvailableModels.FirstOrDefault(m => m.Category == "chat")?.Id ?? "")
         : _host.Settings.Gemini.Model.Trim();
 
     /// <summary>
@@ -107,33 +120,41 @@ public sealed class GeminiService
     }
 
     /// <summary>
-    /// Validates an API key and model connectivity with a lightweight ping.
+    /// Validates an API key by querying live /v1beta/models (and testing generateContent if a model is chosen).
     /// </summary>
     public async Task<bool> TestConnectionAsync(string? overrideKey = null, string? overrideModel = null, CancellationToken ct = default)
     {
-        var key = overrideKey ?? GetEffectiveApiKey();
-        if (string.IsNullOrWhiteSpace(key)) return false;
-
-        var model = string.IsNullOrWhiteSpace(overrideModel) ? Model : overrideModel.Trim();
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}";
-
-        var requestBody = new
-        {
-            contents = new[]
-            {
-                new { parts = new[] { new { text = "Respond with 'OK'." } } }
-            },
-            generationConfig = new
-            {
-                temperature = 0.0,
-                maxOutputTokens = 10
-            }
-        };
+        var key = !string.IsNullOrWhiteSpace(overrideKey) ? overrideKey.Trim() : GetEffectiveApiKey();
+        var bearer = string.IsNullOrWhiteSpace(key) ? GetEffectiveOAuthToken() : null;
+        if (string.IsNullOrWhiteSpace(key) && string.IsNullOrWhiteSpace(bearer)) return false;
 
         try
         {
-            using var resp = await Http.PostAsJsonAsync(url, requestBody, ct);
-            return resp.IsSuccessStatusCode;
+            var modelsUrl = string.IsNullOrWhiteSpace(key)
+                ? "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50"
+                : $"https://generativelanguage.googleapis.com/v1beta/models?pageSize=50&key={Uri.EscapeDataString(key)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
+            if (!string.IsNullOrWhiteSpace(bearer))
+                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+            using var resp = await Http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return false;
+
+            var model = string.IsNullOrWhiteSpace(overrideModel) ? Model : overrideModel.Trim();
+            if (string.IsNullOrWhiteSpace(model)) return true;
+
+            var url = string.IsNullOrWhiteSpace(key)
+                ? $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                : $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(key)}";
+            var requestBody = new
+            {
+                contents = new[] { new { parts = new[] { new { text = "Respond with 'OK'." } } } },
+                generationConfig = new { temperature = 0.0, maxOutputTokens = 10 }
+            };
+            using var genReq = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(requestBody) };
+            if (!string.IsNullOrWhiteSpace(bearer))
+                genReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+            using var genResp = await Http.SendAsync(genReq, ct);
+            return genResp.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {

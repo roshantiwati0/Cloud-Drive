@@ -13,17 +13,17 @@ Keep big games and files in the cloud, keep your SSD free, and open everything f
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](#architecture)
 [![Engine](https://img.shields.io/badge/Engine-rclone%20%2B%20WinFsp-FF6C37)](#how)
 [![PC app](https://img.shields.io/badge/PC%20app-0.9.0-brightgreen)](#download)
-[![Phone app](https://img.shields.io/badge/Phone%20app-0.12.0-brightgreen)](#download)
+[![Phone app](https://img.shields.io/badge/Phone%20app-0.13.0-brightgreen)](#download)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](./Cloud-SSD/Cloud-SSD/Cloud-SSD/LICENSE)
 
 <br/>
 
-<a href="https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-win-x64.zip">
-<img src="https://img.shields.io/badge/Download%20for%20Windows-.exe%20%C2%B7%2094%20MB-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows (.exe)" height="44" />
+<a href="https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-setup.exe">
+<img src="https://img.shields.io/badge/Download%20for%20Windows-setup.exe%20%C2%B7%2069%20MB-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows (setup.exe)" height="44" />
 </a>
 &nbsp;&nbsp;
-<a href="https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk">
-<img src="https://img.shields.io/badge/Download%20for%20Android-.apk%20%C2%B7%201.4%20MB-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android (.apk)" height="44" />
+<a href="https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-Mobile-0.13.0.apk">
+<img src="https://img.shields.io/badge/Download%20for%20Android-.apk%20%C2%B7%200.5%20MB-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android (.apk)" height="44" />
 </a>
 
 <br/><br/>
@@ -652,9 +652,10 @@ Whenever changes or updates are committed to this repository, the following four
 
 | For | File | Size | |
 |---|---|---|---|
-| 💻 **Windows PC** | `Cloud-SSD-0.9.0-win-x64.zip` | 94 MB | [**⬇ Download .exe**](https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-win-x64.zip) |
-| 📱 **Android phone** | `Cloud-SSD-Mobile-0.12.0.apk` | 1.4 MB | [**⬇ Download .apk**](https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk) |
-| 🔒 Checksum for the .exe | `Cloud-SSD-0.9.0-win-x64.zip.sha256` | — | [View](./Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-win-x64.zip.sha256) |
+| 💻 **Windows PC (Setup)** | `Cloud-SSD-0.9.0-setup.exe` | 69 MB | [**⬇ Download Installer**](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-setup.exe) |
+| 💻 **Windows PC (Portable ZIP)** | `Cloud-SSD-0.9.0-win-x64.zip` | 92 MB | [**⬇ Download .zip**](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-win-x64.zip) |
+| 📱 **Android phone** | `Cloud-SSD-Mobile-0.13.0.apk` | 0.5 MB | [**⬇ Download .apk**](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-Mobile-0.13.0.apk) |
+| 🔒 Checksum for Setup | `Cloud-SSD-0.9.0-setup.exe.sha256` | — | [View](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-setup.exe.sha256) |
 
 - **Windows:** unzip the `.zip` and run `Install-CloudSSD.ps1` (or the `.exe` from `dist/`). The app is not code-signed, so Windows SmartScreen may warn the first time — choose *More info → Run anyway*.
 - **Android:** open the `.apk` on the phone and allow "Install unknown apps" when asked.
@@ -680,13 +681,13 @@ You have my full permission. Where my click is needed, tell me in one line what 
 
 **On the PC**
 
-1. Run [`Cloud-SSD-0.9.0-win-x64.zip`](https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-win-x64.zip). If Windows asks about WinFsp, choose **Yes**.
+1. Run [`Cloud-SSD-0.9.0-setup.exe`](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-setup.exe) (or [`Cloud-SSD-0.9.0-win-x64.zip`](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-0.9.0-win-x64.zip)). If Windows asks about WinFsp, choose **Yes**.
 2. Open the app → **Cloud Drives** → **Sign in with Google** → pick your account in the browser and press **Allow**.
 3. Drives `Y:` and `Z:` appear in File Explorer. Done.
 
 **On the phone**
 
-1. Install the [APK](https://github.com/allproject121/Cloud-Drive/raw/main/Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk) (or open `http://<PC-IP>:8090` in a browser).
+1. Install the [APK](https://github.com/roshantiwati0/Cloud-Drive/releases/latest/download/Cloud-SSD-Mobile-0.13.0.apk) (or open `http://<PC-IP>:8090` in a browser).
 2. Put the phone and the PC on **the same Wi-Fi**.
 3. Type the **6-digit code** shown on the PC app's **Mobile Hub** page into the phone.
 
@@ -906,13 +907,13 @@ Press the button below — a small form opens where you can write and send it.
 
 <br/><br/>
 
-<a href="https://github.com/allproject121/Cloud-Drive/issues/new?template=improvement.yml">
+<a href="https://github.com/roshantiwati0/Cloud-Drive/issues/new?template=improvement.yml">
 <img src="https://img.shields.io/badge/%E2%9C%8D%EF%B8%8F%20%20Write%20your%20suggestion-2ea44f?style=for-the-badge" alt="Write your suggestion" height="42" />
 </a>
 
 <br/><br/>
 
-<sub>You need to be signed in to GitHub. Suggestions already sent are listed <a href="https://github.com/allproject121/Cloud-Drive/issues">here</a>.</sub>
+<sub>You need to be signed in to GitHub. Suggestions already sent are listed <a href="https://github.com/roshantiwati0/Cloud-Drive/issues">here</a>.</sub>
 
 </td>
 </tr>

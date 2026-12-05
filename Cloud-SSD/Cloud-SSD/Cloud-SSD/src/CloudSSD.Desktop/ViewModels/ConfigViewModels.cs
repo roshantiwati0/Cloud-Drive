@@ -392,6 +392,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _sessionBudgetGb = "4";
     [ObservableProperty] private bool _restoreMounts;
     [ObservableProperty] private bool _keepMounts;
+    [ObservableProperty] private bool _backgroundStorageEnabled = true;
+    [ObservableProperty] private bool _showBackgroundTrayIcon = true;
+    [ObservableProperty] private string _backgroundEngineSummary = "";
     [ObservableProperty] private bool _encryptConfig;
     [ObservableProperty] private string _rclonePath = "";
     [ObservableProperty] private string _rcloneInfo = "";
@@ -421,7 +424,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     // ---- GitHub Plugin & Auto-Updates ----
     [ObservableProperty] private string _currentAppVersion = "";
-    [ObservableProperty] private string _updateRepoSlug = "allproject121/Cloud-Drive";
+    [ObservableProperty] private string _updateRepoSlug = "roshantiwati0/Cloud-Drive";
     [ObservableProperty] private string _updateBranch = "main";
     [ObservableProperty] private bool _requireGitHubPlugin = true;
     [ObservableProperty] private bool _autoCheckUpdates = true;
@@ -455,6 +458,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         SessionBudgetGb = (s.Streaming.SessionPrefetchBudgetBytes / (double)ByteSize.GiB).ToString("0.#", CultureInfo.InvariantCulture);
         RestoreMounts = s.RestoreMountsOnStartup;
         KeepMounts = s.KeepMountsAfterExit;
+        BackgroundStorageEnabled = s.BackgroundStorageEnabled;
+        ShowBackgroundTrayIcon = s.ShowBackgroundTrayIcon;
+        var hasEngine = BackgroundEngineHost.FindEngineExe() != null;
+        BackgroundEngineSummary = hasEngine
+            ? (s.BackgroundStorageEnabled
+                ? $"Background engine ready ({(s.ShowBackgroundTrayIcon ? "tray icon visible" : "tray icon hidden / invisible")}). Closing this window keeps storage running silently."
+                : "Background storage engine is turned off; storage only runs while this app is open (or detached).")
+            : "Background engine executable (Cloud-SSD-Storage.exe) is not next to this app.";
         EncryptConfig = s.EncryptRcloneConfig;
         RclonePath = s.RclonePathOverride ?? "";
         RcloneInfo = Host.Rclone is { } r ? $"{r.Version} · {r.Path} · config {(Host.RcloneConfig.IsEncrypted ? "encrypted (key protected by Windows DPAPI)" : "not encrypted")}" : "rclone not found";
@@ -552,6 +563,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.Streaming.SessionPrefetchBudgetBytes = (long)(Parse(SessionBudgetGb, 0, 1000, "Session prefetch budget") * ByteSize.GiB);
             s.RestoreMountsOnStartup = RestoreMounts;
             s.KeepMountsAfterExit = KeepMounts;
+            s.BackgroundStorageEnabled = BackgroundStorageEnabled;
+            s.ShowBackgroundTrayIcon = ShowBackgroundTrayIcon;
             s.EncryptRcloneConfig = EncryptConfig;
             s.RclonePathOverride = string.IsNullOrWhiteSpace(RclonePath) ? null : RclonePath.Trim();
             s.LocalGamesRoot = string.IsNullOrWhiteSpace(LocalGamesRoot) ? null : LocalGamesRoot.Trim();
@@ -563,7 +576,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.Cache.ReadChunkStreams = (int)Parse(ChunkStreams, 0, 64, "Chunk streams");
             s.Cache.WriteBack = TimeSpan.FromSeconds(Parse(WriteBackSeconds, 0, 3600, "Write-back delay"));
             s.Gemini.ApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
-            s.Gemini.Model = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-4-hydrogen" : GeminiModel.Trim();
+            s.Gemini.Model = string.IsNullOrWhiteSpace(GeminiModel) ? "" : GeminiModel.Trim();
             ApplyUpdateFieldsToSettings(s.Updates);
         }
         catch (FormatException e)
@@ -575,6 +588,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         Host.Engine.Governor.BackgroundShare = s.Network.BackgroundShare;
         Host.Engine.Governor.DeclaredBytesPerSec = Bandwidth.MbpsToBytesPerSecond(s.Network.EffectiveMbps);
         Host.SaveSettings();
+        Host.NotifyStateChanged();
+        BackgroundEngineHost.NotifyTraySettingChanged();
+        if (StartWithWindows.IsOn()) StartWithWindows.Set(true, s.BackgroundStorageEnabled);
         if (EncryptConfig && Host.Rclone != null && !Host.RcloneConfig.IsEncrypted && File.Exists(Host.RcloneConfig.ConfigPath))
             await Host.RcloneConfig.EnsureEncryptedAsync(Host.Rclone, Host.CpxPath);
         foreach (var s2 in Host.Mounts.Sessions) await Host.Mounts.SetBandwidthLimitAsync(s2.Id, s.Network.HardLimitMbps);
@@ -593,16 +609,42 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void OpenDataFolder() => Process.Start(new ProcessStartInfo("explorer.exe", Host.Paths.DataRoot) { UseShellExecute = true });
 
     [RelayCommand]
+    private void SwitchToBackgroundStorage()
+    {
+        Host.Settings.BackgroundStorageEnabled = true;
+        Host.Settings.KeepMountsAfterExit = true;
+        Host.Settings.ShowBackgroundTrayIcon = ShowBackgroundTrayIcon;
+        Host.SaveSettings();
+        BackgroundStorageEnabled = true;
+        KeepMounts = true;
+        if (StartWithWindows.IsOn()) StartWithWindows.Set(true, preferBackgroundEngine: true);
+        System.Windows.Application.Current?.MainWindow?.Close();
+    }
+
+    [RelayCommand]
     private async Task TestGeminiConnection()
     {
         GeminiTesting = true;
-        GeminiStatusText = "Testing connection to Gemini API...";
+        GeminiStatusText = "Verifying API key & fetching live models from Google...";
         try
         {
             bool ok = await Host.Gemini.TestConnectionAsync(GeminiApiKey, GeminiModel);
-            GeminiStatusText = ok
-                ? "Connection successful! Model responded."
-                : "Connection failed. Please check the API key.";
+            if (!ok)
+            {
+                GeminiStatusText = "Connection failed. Please check the API key.";
+                return;
+            }
+            Host.Settings.Gemini.ApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? Host.Settings.Gemini.ApiKey : GeminiApiKey.Trim();
+            Host.SaveSettings();
+            var models = await Host.GeminiChat.FetchAvailableModelsAsync();
+            if (string.IsNullOrWhiteSpace(GeminiModel) && models.FirstOrDefault(m => m.Category == "chat") is { } first)
+            {
+                GeminiModel = first.Id;
+                Host.Settings.Gemini.Model = first.Id;
+                Host.SaveSettings();
+            }
+            Host.NotifyStateChanged();
+            GeminiStatusText = $"Connected! Loaded {models.Count} live model(s) from Google. Gemini Chat tab is now unlocked.";
         }
         catch (Exception ex)
         {
@@ -612,6 +654,17 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             GeminiTesting = false;
         }
+    }
+
+    [RelayCommand]
+    private void ClearGeminiKey()
+    {
+        GeminiApiKey = "";
+        Host.Settings.Gemini.ApiKey = null;
+        Host.Settings.Gemini.CloudOAuthTokenProtected = null;
+        Host.SaveSettings();
+        Host.NotifyStateChanged();
+        GeminiStatusText = "Gemini API key cleared. Gemini Chat tab is now hidden.";
     }
 
     [RelayCommand]

@@ -91,12 +91,12 @@ public sealed class GitHubUpdateAndDepsTests
                     Assert.Equal(token, req.Headers.Authorization?.Parameter);
                     return JsonResp(new { login = "roshan-dev" });
                 }
-                if (url == "https://api.github.com/repos/allproject121/Cloud-Drive")
+                if (url == "https://api.github.com/repos/roshantiwati0/Cloud-Drive")
                 {
                     Assert.Equal(token, req.Headers.Authorization?.Parameter);
-                    return JsonResp(new { full_name = "allproject121/Cloud-Drive", @private = true });
+                    return JsonResp(new { full_name = "roshantiwati0/Cloud-Drive", @private = true });
                 }
-                if (url == "https://api.github.com/repos/allproject121/Cloud-Drive/releases/latest")
+                if (url == "https://api.github.com/repos/roshantiwati0/Cloud-Drive/releases/latest")
                 {
                     Assert.Equal(token, req.Headers.Authorization?.Parameter);
                     return JsonResp(new
@@ -108,14 +108,14 @@ public sealed class GitHubUpdateAndDepsTests
                             new
                             {
                                 name = "Cloud-SSD-0.9.1-setup.exe",
-                                url = "https://api.github.com/repos/allproject121/Cloud-Drive/releases/assets/991",
-                                browser_download_url = "https://github.com/allproject121/Cloud-Drive/releases/download/v0.9.1/Cloud-SSD-0.9.1-setup.exe",
+                                url = "https://api.github.com/repos/roshantiwati0/Cloud-Drive/releases/assets/991",
+                                browser_download_url = "https://github.com/roshantiwati0/Cloud-Drive/releases/download/v0.9.1/Cloud-SSD-0.9.1-setup.exe",
                                 size = fakeExe.Length
                             }
                         }
                     });
                 }
-                if (url == "https://api.github.com/repos/allproject121/Cloud-Drive/releases/assets/991")
+                if (url == "https://api.github.com/repos/roshantiwati0/Cloud-Drive/releases/assets/991")
                 {
                     Assert.Equal(token, req.Headers.Authorization?.Parameter);
                     Assert.Contains(req.Headers.Accept, a => a.MediaType == "application/octet-stream");

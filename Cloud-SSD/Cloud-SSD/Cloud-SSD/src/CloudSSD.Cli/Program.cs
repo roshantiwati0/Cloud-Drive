@@ -183,6 +183,9 @@ public static class Program
             case "deps":
                 return await Views.Deps(o, paths, args.Contains("--repair", StringComparer.OrdinalIgnoreCase));
 
+            case "engine":
+                return EngineCli.Run(args, paths, o, err);
+
             case "update":
                 return await UpdateCli.RunAsync(args, paths, o, err, ct);
 

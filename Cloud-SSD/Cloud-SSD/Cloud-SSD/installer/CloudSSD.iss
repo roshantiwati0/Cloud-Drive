@@ -51,8 +51,13 @@ Source: "{#WinFspMsi}"; DestName: "winfsp.msi"; Flags: dontcopy
 Name: "{autoprograms}\Cloud-SSD"; Filename: "{app}\Cloud-SSD.exe"; Comment: "Cloud-to-SSD virtual drive and storage engine"
 Name: "{autodesktop}\Cloud-SSD"; Filename: "{app}\Cloud-SSD.exe"; Tasks: desktopicon
 
+[Registry]
+; Boot directly into the silent background storage engine (never auto-pops the UI window on laptop start).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Cloud-SSD"; ValueData: """{app}\Cloud-SSD-Storage.exe"""; Flags: uninsdeletevalue
+
 [Run]
-Filename: "{app}\Cloud-SSD.exe"; Description: "Start Cloud-SSD"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Cloud-SSD-Storage.exe"; Flags: nowait runhidden
+Filename: "{app}\Cloud-SSD.exe"; Description: "Open Cloud-SSD"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallDelete]
 ; Settings, saved logins and caches are kept on purpose
@@ -105,7 +110,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Procs := Service.ExecQuery('SELECT Name, ExecutablePath FROM Win32_Process WHERE Name = ''rclone.exe'' OR Name = ''cpx.exe'' OR Name = ''CloudPlayX.exe'' OR Name = ''Cloud-SSD.exe''');
+    Procs := Service.ExecQuery('SELECT Name, ExecutablePath FROM Win32_Process WHERE Name = ''rclone.exe'' OR Name = ''cpx.exe'' OR Name = ''CloudPlayX.exe'' OR Name = ''Cloud-SSD.exe'' OR Name = ''Cloud-SSD-Storage.exe''');
     for I := 0 to Procs.Count - 1 do
     begin
       P := Procs.ItemIndex(I);
@@ -142,7 +147,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Procs := Service.ExecQuery('SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''rclone.exe'' OR Name = ''cpx.exe'' OR Name = ''CloudPlayX.exe'' OR Name = ''Cloud-SSD.exe''');
+    Procs := Service.ExecQuery('SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''rclone.exe'' OR Name = ''cpx.exe'' OR Name = ''CloudPlayX.exe'' OR Name = ''Cloud-SSD.exe'' OR Name = ''Cloud-SSD-Storage.exe''');
     for I := 0 to Procs.Count - 1 do
     begin
       P := Procs.ItemIndex(I);

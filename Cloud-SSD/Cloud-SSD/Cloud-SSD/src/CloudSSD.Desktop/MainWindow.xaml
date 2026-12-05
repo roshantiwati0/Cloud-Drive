@@ -26,6 +26,7 @@
         <DataTemplate DataType="{x:Type vm:TabsViewModel}"><v:TabsView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:PhoneFoldersViewModel}"><v:PhoneFoldersView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:PhoneFilesPageViewModel}"><v:PhoneFilesPageView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GeminiChatViewModel}"><v:GeminiChatView /></DataTemplate>
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>

@@ -18,6 +18,10 @@ public sealed class AppSettings
     // app asks). A drive the user connected stays until the user disconnects it; with false, pressing Enter on that
     // question took Z: and Y: away until the app was started again.
     public bool KeepMountsAfterExit { get; set; } = true;
+    /// <summary>When true, storage runs silently in Cloud-SSD-Storage.exe in the background (at boot and after closing the UI window).</summary>
+    public bool BackgroundStorageEnabled { get; set; } = true;
+    /// <summary>When true, a small Cloud-SSD icon is shown in the Windows system tray while the background storage engine runs.</summary>
+    public bool ShowBackgroundTrayIcon { get; set; } = true;
     public bool EncryptRcloneConfig { get; set; } = true;
     public bool FirstRunCompleted { get; set; }
     /// <summary>The person said "not now" when the app offered to install WinFsp at start: it is not offered at start again (connecting a drive still asks).</summary>
@@ -42,7 +46,7 @@ public sealed class UpdateSettings
 {
     public bool Enabled { get; set; } = true;
     public bool AutoCheckOnStartup { get; set; } = true;
-    public string RepoOwner { get; set; } = "allproject121";
+    public string RepoOwner { get; set; } = "roshantiwati0";
     public string RepoName { get; set; } = "Cloud-Drive";
     public string Branch { get; set; } = "main";
     public string ManifestPath { get; set; } = "Cloud-SSD/Cloud-SSD/Cloud-SSD/update-manifest.json";
@@ -67,10 +71,31 @@ public sealed class GeminiSettings
     public bool Enabled { get; set; } = true;
     /// <summary>Google Gemini API Key. If empty, falls back to GEMINI_API_KEY environment variable.</summary>
     public string? ApiKey { get; set; }
-    /// <summary>Default model: gemini-4-hydrogen (balanced frontier intelligence) or gemini-3.5-flash-lite.</summary>
+    /// <summary>Active model identifier (dynamically overridden by /v1beta/models on connect).</summary>
     public string Model { get; set; } = "gemini-4-hydrogen";
     public double Temperature { get; set; } = 0.2;
     public int MaxOutputTokens { get; set; } = 2048;
+
+    // ---- Gemini Chat Workspace & Features ----
+    public string? PersonalIntelligence { get; set; }
+    public bool PersonalIntelligenceEnabled { get; set; } = true;
+    public bool CloudControlEnabled { get; set; } = true;
+    public bool VoiceReadAloud { get; set; }
+    public string ActiveAvatarName { get; set; } = "Gemini";
+    public string ActiveAvatarEmoji { get; set; } = "✨";
+    public string? ActiveGemId { get; set; }
+    public string? LocationContext { get; set; }
+
+    /// <summary>Optional DPAPI-protected Google Cloud OAuth token (requires user's own Cloud OAuth client).</summary>
+    public string? CloudOAuthTokenProtected { get; set; }
+    public string? CloudOAuthEmail { get; set; }
+
+    // ---- Real Usage Tracking ----
+    public long TotalPromptTokens { get; set; }
+    public long TotalOutputTokens { get; set; }
+    public int TotalRequests { get; set; }
+    public int TotalMediaGenerated { get; set; }
+    public DateTimeOffset? LastUsedAt { get; set; }
 }
 
 /// <summary>

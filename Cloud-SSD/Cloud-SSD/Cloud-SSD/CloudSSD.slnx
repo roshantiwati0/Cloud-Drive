@@ -3,6 +3,7 @@
     <Project Path="benchmarks/CloudSSD.Benchmarks/CloudSSD.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/CloudSSD.Agent/CloudSSD.Agent.csproj" />
     <Project Path="src/CloudSSD.App/CloudSSD.App.csproj" />
     <Project Path="src/CloudSSD.Cache/CloudSSD.Cache.csproj" />
     <Project Path="src/CloudSSD.Cli/CloudSSD.Cli.csproj" />
