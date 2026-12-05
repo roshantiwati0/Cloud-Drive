@@ -52,6 +52,8 @@ New-Item -ItemType Directory -Force $tempStage | Out-Null
 $common = @("-c", $Configuration, "-r", "win-x64", "--self-contained", "true", "-p:PublishReadyToRun=true", "-p:Version=$Version", "--nologo", "-v", "q", "-o", $tempStage)
 & $dotnet publish (Join-Path $repo "src\CloudSSD.Desktop\CloudSSD.Desktop.csproj") @common
 if ($LASTEXITCODE -ne 0) { throw "Desktop publish failed" }
+& $dotnet publish (Join-Path $repo "src\CloudSSD.Agent\CloudSSD.Agent.csproj") @common
+if ($LASTEXITCODE -ne 0) { throw "Background storage engine publish failed" }
 & $dotnet publish (Join-Path $repo "src\CloudSSD.Cli\CloudSSD.Cli.csproj") @common
 if ($LASTEXITCODE -ne 0) { throw "CLI publish failed" }
 
@@ -163,8 +165,8 @@ $manifest = [ordered]@{
     repoFilePath = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-$Version-setup.exe"
     sha256 = $setupHash
     sizeBytes = $setupSize
-    apkVersion = "0.12.0"
-    apkUrl = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk"
-    releaseNotes = "Cloud-SSD $Version release with hidden bundled dependencies and GitHub self-updater."
+    apkVersion = "0.13.0"
+    apkUrl = "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.13.0.apk"
+    releaseNotes = "Cloud-SSD $Version with Dark/Light Glass UI, Cloud Workspace, Web UI auto-pair, and Android v0.13.0 in-app updater."
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content $manifestPath -Encoding UTF8
