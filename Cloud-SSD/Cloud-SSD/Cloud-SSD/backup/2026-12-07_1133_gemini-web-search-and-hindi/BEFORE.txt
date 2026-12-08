@@ -1,0 +1,9 @@
+﻿Work: gemini-web-search-and-hindi
+Agent: Claude Code
+TaskId: TASK-CLAUDE-GEMINI-2
+Source as it was before the work started: 717 files, 14.5 MB.
+Taken: 2026-12-07 11:34
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-07_1133_gemini-web-search-and-hindi"
+and write complete\README.md.

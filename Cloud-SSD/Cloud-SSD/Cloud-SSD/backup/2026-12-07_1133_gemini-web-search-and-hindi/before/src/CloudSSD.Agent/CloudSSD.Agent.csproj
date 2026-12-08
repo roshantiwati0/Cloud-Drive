@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Cloud-SSD-Storage</AssemblyName>
+    <RootNamespace>CloudSSD.Agent</RootNamespace>
+    <Product>Cloud-SSD Storage Engine</Product>
+    <Title>Cloud-SSD Storage Engine</Title>
+    <Description>Silent background cloud storage engine for Cloud-SSD</Description>
+    <ApplicationIcon>..\CloudSSD.Desktop\Assets\clouddrive.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CloudSSD.App\CloudSSD.App.csproj" />
+  </ItemGroup>
+</Project>
