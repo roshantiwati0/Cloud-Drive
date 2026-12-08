@@ -1,0 +1,30 @@
+﻿Work finished: 2026-12-04 10:41
+
+NEW files (6):
+  src\CloudSSD.Agent\CloudSSD.Agent.csproj
+  src\CloudSSD.Agent\Program.cs
+  src\CloudSSD.Agent\TrayIconHost.cs
+  src\CloudSSD.App\BackgroundEngineHost.cs
+  src\CloudSSD.Cli\EngineCli.cs
+  tests\CloudSSD.Tests\BackgroundEngineTests.cs
+
+CHANGED files (14):
+  CloudSSD.slnx
+  docs\antigravity.md
+  docs\CHALU_KAAM.md
+  installer\build-release.ps1
+  installer\CloudSSD.iss
+  installer\Install-CloudSSD.ps1
+  installer\Uninstall-CloudSSD.ps1
+  src\CloudSSD.App\AppHost.cs
+  src\CloudSSD.App\StartWithWindows.cs
+  src\CloudSSD.Cli\Commands.cs
+  src\CloudSSD.Cli\Program.cs
+  src\CloudSSD.Core\Settings.cs
+  src\CloudSSD.Desktop\ViewModels\ConfigViewModels.cs
+  src\CloudSSD.Desktop\Views\SettingsView.xaml
+
+REMOVED files (0):
+
+The finished version of every new and changed file is in complete\files\ (same path as in the project).
+To go back to how it was: copy the same paths from before\ over the project, and delete the NEW files.

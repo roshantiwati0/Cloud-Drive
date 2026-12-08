@@ -1,0 +1,9 @@
+﻿{
+    "name":  "background-storage-engine-and-tray",
+    "agent":  "Antigravity",
+    "taskId":  "TASK-ANTIGRAVITY-BGENGINE-1",
+    "prompt":  "Separate always-on silent background storage engine with toggleable system tray icon and on-demand desktop UI handover",
+    "startTime":  "2026-12-04T09:48:03.9004348+05:30",
+    "backupDir":  "2026-12-04_0947_background-storage-engine-and-tray",
+    "fileCount":  700
+}

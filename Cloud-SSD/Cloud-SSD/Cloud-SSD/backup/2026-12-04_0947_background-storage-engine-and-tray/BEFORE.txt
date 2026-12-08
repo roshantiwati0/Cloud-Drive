@@ -1,0 +1,9 @@
+﻿Work: background-storage-engine-and-tray
+Agent: Antigravity
+TaskId: TASK-ANTIGRAVITY-BGENGINE-1
+Source as it was before the work started: 700 files, 14.2 MB.
+Taken: 2026-12-04 09:48
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-04_0947_background-storage-engine-and-tray"
+and write complete\README.md.
