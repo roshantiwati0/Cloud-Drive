@@ -1,0 +1,9 @@
+﻿Work: gemini-real-app-fixes
+Agent: Claude Code
+TaskId: TASK-CLAUDE-GEMINI-3
+Source as it was before the work started: 721 files, 14.5 MB.
+Taken: 2026-12-08 09:05
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-08_0905_gemini-real-app-fixes"
+and write complete\README.md.
