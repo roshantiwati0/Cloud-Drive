@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using CloudSSD.Core;
 
@@ -14,8 +15,7 @@ public static class CloudControlTools
         new
         {
             name = "get_cloud_status",
-            description = "Get live status of Cloud-SSD mounted drives (Z:, Y:, etc.), connected cloud accounts, background engine state, and mobile bridge.",
-            parameters = new { type = "OBJECT", properties = new { } }
+            description = "Get live status of Cloud-SSD mounted drives (Z:, Y:, etc.), connected cloud accounts, background engine state, and mobile bridge."
         },
         new
         {
@@ -49,13 +49,12 @@ public static class CloudControlTools
         new
         {
             name = "get_storage_and_cache_stats",
-            description = "Get local SSD cache budget, disk free space, SmartOffload status, and cloud upload routing policy.",
-            parameters = new { type = "OBJECT", properties = new { } }
+            description = "Get local SSD cache budget, disk free space, SmartOffload status, and cloud upload routing policy."
         },
         new
         {
             name = "create_share_link",
-            description = "Create a temporary Cloud-SSD Web Viewer & download link for a file on this PC or cloud drive.",
+            description = "Create a temporary Cloud-SSD Web Viewer & download link for a file on a Cloud-SSD drive or in the user's own folders (Documents, Downloads, Desktop, Pictures, Videos, Music). Other places on the PC are refused.",
             parameters = new
             {
                 type = "OBJECT",
@@ -81,8 +80,32 @@ public static class CloudControlTools
                 },
                 required = new[] { "title", "content" }
             }
+        },
+        new
+        {
+            name = "remember_about_user",
+            description = "Save one lasting fact about the user (name, work, preferences, language) to their Personal Intelligence memory, so later chats know it. Not for one-off details or secrets.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    fact = new { type = "STRING", description = "The fact, as one short sentence" }
+                },
+                required = new[] { "fact" }
+            }
         }
     ];
+
+    /// <summary>How long a file search may walk a drive. A cloud drive is asked folder by folder, and each folder
+    /// not seen before is a request to Google: without a limit one question could walk the whole drive for minutes
+    /// (and spend the request budget the drive itself needs, see RULE.md "Speed Lock").</summary>
+    internal static TimeSpan SearchBudget { get; set; } = TimeSpan.FromSeconds(8);
+    internal const int SearchMaxFolders = 3000;
+    private const int MemoryMaxChars = 4000;
+
+    /// <summary>Extra folders a share link may point into. Only for tests.</summary>
+    internal static List<string> ExtraShareRootsForTests { get; } = new();
 
     public static async Task<(string SummaryLabel, object ResultPayload)> ExecuteAsync(
         AppHost host,
@@ -117,7 +140,7 @@ public static class CloudControlTools
                         accounts,
                         backgroundEngineRunning = BackgroundEngineHost.IsEngineRunning(),
                         mobileBridgeUrl = host.MobileBridge.LocalUrl,
-                        hybridFastDrive = host.Hybrid.Status.Enabled ? host.Hybrid.Status.Letter + ":" : "off"
+                        hybridFastDrive = host.Hybrid.Status.Enabled ? host.Hybrid.Status.Letter.TrimEnd(':') + ":" : "off"
                     });
                 }
 
@@ -152,15 +175,31 @@ public static class CloudControlTools
                         .Select(s => s.Root)
                         .ToList();
 
+                    if (roots.Count == 0)
+                        return ($"search_cloud_files({query})", new { error = "No cloud drive is connected right now." });
+
                     var matches = new List<object>();
+                    var clock = Stopwatch.StartNew();
+                    var foldersLeft = SearchMaxFolders;
+                    var stoppedEarly = false;
                     foreach (var root in roots)
                     {
                         ct.ThrowIfCancellationRequested();
-                        foreach (var f in EnumerateSafe(root, query, 25))
+                        foreach (var f in EnumerateSafe(root, query, 25, clock, ref foldersLeft, ref stoppedEarly, ct))
                             matches.Add(new { name = f.Name, size = ByteSize.Format(f.Length), path = f.FullName });
-                        if (matches.Count >= 40) break;
+                        if (matches.Count >= 40 || stoppedEarly) break;
                     }
-                    return ($"search_cloud_files({query})", new { query, count = matches.Count, matches });
+                    return ($"search_cloud_files({query})", new
+                    {
+                        query,
+                        count = matches.Count,
+                        matches,
+                        // Said to the model so it does not tell the user "there is no such file" after a partial look.
+                        searchedEverything = !stoppedEarly,
+                        note = stoppedEarly
+                            ? "The search stopped at its time limit before looking in every folder. Tell the user it was a partial search and suggest naming the folder (then use list_cloud_folder)."
+                            : null
+                    });
                 }
 
                 case "get_storage_and_cache_stats":
@@ -185,6 +224,8 @@ public static class CloudControlTools
                         ? Math.Clamp(eh.GetInt32(), 1, 168) : 24;
                     if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
                         return ("create_share_link", new { error = $"File not found: {filePath}" });
+                    if (!IsShareable(host, filePath, out var whyNot))
+                        return ("create_share_link(refused)", new { error = whyNot });
 
                     var link = host.MobileBridge.CreateShareLinkDetails(filePath, TimeSpan.FromHours(hours), null);
                     if (link == null)
@@ -205,6 +246,28 @@ public static class CloudControlTools
                     host.GeminiStore.SaveNote(note);
                     host.NotifyStateChanged();
                     return ($"create_cloud_note({title})", new { id = note.Id, title = note.Title, saved = true });
+                }
+
+                case "remember_about_user":
+                {
+                    var fact = (args.TryGetProperty("fact", out var f) ? f.GetString() ?? "" : "").Trim();
+                    if (fact.Length == 0)
+                        return ("remember_about_user", new { error = "Nothing to remember." });
+                    var g = host.Settings.Gemini;
+                    if (!g.PersonalIntelligenceEnabled)
+                        return ("remember_about_user(off)", new { error = "The user has switched Personal Intelligence off. Do not save anything." });
+                    if (fact.Length > 300) fact = fact[..300];
+
+                    var current = g.PersonalIntelligence ?? "";
+                    if (current.Contains(fact, StringComparison.OrdinalIgnoreCase))
+                        return ("remember_about_user(known)", new { saved = true, alreadyKnown = true });
+                    var updated = current.Length == 0 ? fact : current.TrimEnd() + "\n" + fact;
+                    if (updated.Length > MemoryMaxChars)
+                        return ("remember_about_user(full)", new { error = "The memory is full. Ask the user to tidy it under Personal Intelligence." });
+                    g.PersonalIntelligence = updated;
+                    host.SaveSettings();
+                    host.NotifyStateChanged();
+                    return ($"remember_about_user({(fact.Length > 40 ? fact[..40] + "…" : fact)})", new { saved = true });
                 }
 
                 default:
@@ -233,8 +296,8 @@ public static class CloudControlTools
             var normalized = input.Length == 2 && input[1] == ':' ? input + "\\" : input;
             var candidate = Path.GetFullPath(normalized);
             var allowed = host.Mounts.Sessions.Where(s => s.State == MountState.Mounted)
-                .Any(s => candidate.StartsWith(s.Root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
-            if (!allowed && !candidate.StartsWith(host.Settings.Hybrid.RootOrDefault, StringComparison.OrdinalIgnoreCase))
+                .Any(s => IsUnder(candidate, s.Root));
+            if (!allowed && !IsUnder(candidate, host.Settings.Hybrid.RootOrDefault))
             {
                 error = "Access limited to mounted Cloud-SSD drives (Z:, Y:, etc.).";
                 return false;
@@ -249,13 +312,68 @@ public static class CloudControlTools
         }
     }
 
-    private static IEnumerable<FileInfo> EnumerateSafe(string root, string query, int max)
+    /// <summary>True when <paramref name="path"/> is <paramref name="root"/> or inside it (a folder "Fast" does not cover "FastOther").</summary>
+    internal static bool IsUnder(string path, string? root)
+    {
+        if (string.IsNullOrWhiteSpace(root)) return false;
+        var r = root.TrimEnd('\\', '/');
+        if (r.Length == 0) return false;
+        return path.Equals(r, StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith(r + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Whether the assistant may make a link to this file. The model decides the path, and what it reads (an attached
+    /// document, a web page in Deep Research, a scheduled task running with nobody watching) can tell it what to ask
+    /// for, so "any file on the PC" would include the app's own settings and the cloud accounts' secrets. Allowed:
+    /// the cloud drives, the fast drive, and the user's own document folders.
+    /// </summary>
+    internal static bool IsShareable(AppHost host, string filePath, out string whyNot)
+    {
+        whyNot = "";
+        string full;
+        try { full = Path.GetFullPath(filePath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            whyNot = "That is not a valid file path.";
+            return false;
+        }
+
+        var roots = host.Mounts.Sessions.Where(s => s.State == MountState.Mounted).Select(s => s.Root).ToList();
+        if (host.Hybrid.Status.Enabled) roots.Add(host.Settings.Hybrid.RootOrDefault);
+        foreach (var folder in new[]
+                 {
+                     Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.DesktopDirectory,
+                     Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyVideos, Environment.SpecialFolder.MyMusic
+                 })
+        {
+            var p = Environment.GetFolderPath(folder);
+            if (!string.IsNullOrEmpty(p)) roots.Add(p);
+        }
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile)) roots.Add(Path.Combine(profile, "Downloads"));
+        lock (ExtraShareRootsForTests) roots.AddRange(ExtraShareRootsForTests);
+
+        if (roots.Any(r => IsUnder(full, r)) && !IsUnder(full, host.Paths.DataRoot))
+            return true;
+        whyNot = "For safety the assistant only makes links for files on a Cloud-SSD drive or in Documents, Downloads, Desktop, Pictures, Videos or Music. The user can share any other file themselves from the app.";
+        return false;
+    }
+
+    private static List<FileInfo> EnumerateSafe(string root, string query, int max, Stopwatch clock, ref int foldersLeft, ref bool stoppedEarly, CancellationToken ct)
     {
         var list = new List<FileInfo>();
         var stack = new Stack<string>();
         stack.Push(root);
         while (stack.Count > 0 && list.Count < max)
         {
+            ct.ThrowIfCancellationRequested();
+            if (clock.Elapsed > SearchBudget || foldersLeft <= 0)
+            {
+                stoppedEarly = true;
+                break;
+            }
+            foldersLeft--;
             var dir = stack.Pop();
             try
             {

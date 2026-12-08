@@ -477,3 +477,44 @@ Poore project aur compiled binary files ki gehri jaanch ki gayi:
 - **Backup Folder:** `backup/2026-12-04_0947_background-storage-engine-and-tray`
 - **Validation Result:** APPROVED (`dotnet build CloudSSD.slnx` 0 warnings/0 errors; `dotnet test tests/CloudSSD.Tests` 723/723 passed; `build-release.ps1` zip 92.3 MB, setup.exe 68.9 MB)
 - **Summary of Changes:** Separated the silent always-on storage engine (`Cloud-SSD-Storage.exe`) from the on-demand Desktop UI (`Cloud-SSD.exe`) with zero-downtime drive handover and a Settings-toggleable system tray icon.
+
+---
+
+### [TASK-ANTIGRAVITY-GEMINI-CHAT-1] Conditional Gemini App-Style Chat Workspace + Live Models + Cloud Control
+- **Date & Time:** 2026-12-04 11:16 - 2026-12-05 14:35 IST
+- **Agent & Model:** Antigravity
+- **Prompt:** Add a Gemini App-style Chat section that appears ONLY when an API key is configured, discovers live models from `/v1beta/models` (zero hardcoded models), includes `+` menu (Photos, Camera, Avatar, File, Drive, Notebook, Map), tool modes (Create Image/Video/Music, Canvas, Deep Research, Personal Intelligence, Student), Mic transcription, and drawer (New Chat, Library, Scheduled Tasks, More -> Custom Video/Student/New Note, History, Settings -> Usage/Personal/Avatar/Tasks/Gems/Voice/Cloud Control).
+- **Files Inspected:** `RULE.md`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `ViewModels/ConfigViewModels.cs`, `Views/SettingsView.xaml`, `src/CloudSSD.Core/Settings.cs`, `src/CloudSSD.App/Gemini/GeminiService.cs`, `src/CloudSSD.App/AppHost.cs`, `src/CloudSSD.App/ShareStore.cs`, `src/CloudSSD.App/LocalMobileBridgeService.Links.cs`, `tests/CloudSSD.Tests/GeminiServiceTests.cs`
+- **Files Created / Modified:**
+  - `src/CloudSSD.Core/Settings.cs` (Extended `GeminiSettings` with Personal Intelligence, Cloud Control, Voice Read-Aloud, Avatar, Location, OAuth token fallback, and usage tracking counters)
+  - `src/CloudSSD.App/Gemini/GeminiChatStore.cs` (SQLite tables in `cloudssd.db` for `gemini_threads`, `gemini_gems`, `gemini_notes`, `gemini_library`, `gemini_tasks`)
+  - `src/CloudSSD.App/Gemini/CloudControlTools.cs` (6 real Gemini function-calling tools: `get_cloud_status`, `list_cloud_folder`, `search_cloud_files`, `get_storage_and_cache_stats`, `create_share_link`, `create_cloud_note`)
+  - `src/CloudSSD.App/Gemini/GeminiChatService.cs` & `GeminiService.cs` (Live `GET /v1beta/models` discovery, multi-turn chat, real media generation strictly gated by API key capabilities, Canvas extraction, Deep Research search grounding + citations, WAV voice transcription)
+  - `src/CloudSSD.App/Gemini/GeminiSchedulerService.cs` & `AppHost.cs` (60s scheduled task timer + lifecycle wiring)
+  - `src/CloudSSD.Desktop/Services/VoiceAndCameraService.cs` (Win32 `winmm.dll` WAV mic recorder, `SAPI.SpVoice` TTS, WIA/Camera capture)
+  - `src/CloudSSD.Desktop/ViewModels/GeminiChatViewModel.cs`, `Views/GeminiChatView.xaml(.cs)` (Full Gemini App-style UI + drawer + split Canvas + `+` menu + tool chips)
+  - `src/CloudSSD.Desktop/MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `ViewModels/ConfigViewModels.cs`, `Views/SettingsView.xaml` (Conditional `Gemini Chat` sidebar tab shown only when `Host.Gemini.IsConfigured`, live model verification & Clear Key button)
+  - `tests/CloudSSD.Tests/GeminiChatWorkspaceTests.cs` (5 tests covering SQLite persistence, live `/v1beta/models` filtering, media generation & honest unavailable reporting, Cloud Control function calling + Canvas + Deep Research + Voice transcription, and conditional sidebar visibility)
+- **Backup Folder:** `backup/2026-12-04_1116_gemini-chat-workspace`
+- **Validation Result:** APPROVED (`dotnet build CloudSSD.slnx` 0 warnings/0 errors; `dotnet test tests/CloudSSD.Tests` 728/728 passed; `build-release.ps1` zip 95.8 MB, setup.exe 71.5 MB)
+- **Summary of Changes:** Added a full Gemini App-style Chat Workspace unlocked only when Gemini credentials are configured, backed by SQLite, live `/v1beta/models` discovery, Cloud Control function calling, voice/camera helpers, and background scheduled tasks.
+
+---
+
+### [TASK-ANTIGRAVITY-GEMFIX-1] Live Gemini API End-to-End Verification + HTTP/1.1 Tooling & Quota Fixes
+- **Date & Time:** 2026-12-05 17:22 - 18:30 IST
+- **Agent & Model:** Antigravity
+- **Prompt:** User supplied a live Gemini API key (`AQ.Ab8RN6...`) and requested live end-to-end verification and testing.
+- **Files Inspected:** `src/CloudSSD.App/Gemini/GeminiChatService.cs`, `src/CloudSSD.App/Gemini/GeminiService.cs`, `src/CloudSSD.App/Gemini/CloudControlTools.cs`, `src/CloudSSD.Desktop/ViewModels/GeminiChatViewModel.cs`, `tests/CloudSSD.Tests/GeminiServiceTests.cs`, `tests/CloudSSD.Tests/GeminiChatWorkspaceTests.cs`
+- **Files Created / Modified:**
+  - `src/CloudSSD.App/Gemini/CloudControlTools.cs` (Omitted empty `parameters` schema on zero-arg tools `get_cloud_status` and `get_storage_and_cache_stats` so REST tool-calling schemas never stall)
+  - `src/CloudSSD.App/Gemini/GeminiChatService.cs` (Enforced HTTP/1.1 `RequestVersionExact` to eliminate `.NET SocketsHttpHandler` HTTP/2 `ResponseEnded` drops/hangs, excluded `bidiGenerateContent`-only WebSocket models from REST dropdown, classified `omni` under `video` and `-tts` under `tts`, preserved `functionCall.id` on `functionResponse`, added 22s hop-0 Flash failover on 404/429/503/timeout, and added honest Free-Tier `429 limit: 0` quota handling in `RunMediaGenerationAsync`)
+  - `src/CloudSSD.App/Gemini/GeminiService.cs` (Enforced HTTP/1.1 + `SocketsHttpHandler` pooled lifetime & 15s connect timeout; upgraded `TestConnectionAsync` to probe `models` and verify chat models cleanly with 32 max output tokens + Flash failover)
+  - `tests/CloudSSD.Tests/GeminiChatWorkspaceTests.cs` (Added verification for `omni` -> `video`, `-tts` -> `tts`, `bidiGenerateContent`-only exclusion, and `404`/`503` chat model failover)
+- **Live API Test Results (Temp Isolated Storage, API Key Not Saved to Repo):**
+  1. `TestConnectionAsync`: `Connected: True`
+  2. `FetchAvailableModelsAsync (/v1beta/models)`: **49** REST generative models (`30 chat`, `8 image`, `5 tts`, `3 video` [`gemini-omni-*`], `3 music` [`lyria-3*`])
+  3. Live Chat + Cloud Control Tool Execution (`gemini-4-hydrogen`): Multi-hop execution of `get_cloud_status` and `create_cloud_note(Live Test)` -> live status reported and 1 note saved to SQLite
+  4. Live Media Endpoints (`gemini-2.5-flash-image` & `lyria-3-clip-preview`): Cleanly verified live endpoints and handled Google Free-Tier `429 (limit: 0)` quota response gracefully without crashing
+- **Backup Folder:** `backup/2026-12-05_1722_gemini-live-model-fix`
+- **Validation Result:** `dotnet test tests/CloudSSD.Tests` -> **728/728 passed**; `build-release.ps1` -> `Cloud-SSD-0.9.0-win-x64.zip` (95.9 MB) + `Cloud-SSD-0.9.0-setup.exe` (71.5 MB).

@@ -10,6 +10,7 @@ using Xunit;
 
 namespace CloudSSD.Tests;
 
+[Collection("Gemini")]   // these tests set the API key variable and the chat engine's time limits: never side by side
 public sealed class GeminiChatWorkspaceTests
 {
     [Fact]
@@ -152,6 +153,46 @@ public sealed class GeminiChatWorkspaceTests
             var vidMsg = await chat.SendChatTurnAsync(thread, "Make a 5s video", [], GeminiChatMode.CreateVideo, null);
             Assert.Null(vidMsg.GeneratedMediaPath);
             Assert.Contains("video generation", vidMsg.Text, StringComparison.OrdinalIgnoreCase);
+
+            // Model classification + bidiGenerateContent-only exclusion + 404/503 chat failover
+            var failoverHandler = new StubHandler(req =>
+            {
+                var u = req.RequestUri!.ToString();
+                if (u.Contains("/v1beta/models?"))
+                {
+                    return JsonResp(new
+                    {
+                        models = new object[]
+                        {
+                            new { name = "models/gemini-4-live", displayName = "Gemini 4 Live", description = "WebSocket only", supportedGenerationMethods = new[] { "bidiGenerateContent" } },
+                            new { name = "models/gemini-omni-1.2-flash", displayName = "Omni Video", description = "Video omni", supportedGenerationMethods = new[] { "generateContent" } },
+                            new { name = "models/gemini-3.8-flash-tts", displayName = "TTS", description = "Speech", supportedGenerationMethods = new[] { "generateContent" } },
+                            new { name = "models/gemini-4-hydrogen", displayName = "Hydrogen", description = "Chat", supportedGenerationMethods = new[] { "generateContent" } },
+                            new { name = "models/gemini-3.8-flash", displayName = "Flash 3.8", description = "Fast chat", supportedGenerationMethods = new[] { "generateContent" } }
+                        }
+                    });
+                }
+                if (u.Contains("gemini-4-hydrogen:"))
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"error\":{\"message\":\"overloaded\"}}") };
+                if (u.Contains("gemini-3.8-flash:"))
+                {
+                    return JsonResp(new
+                    {
+                        candidates = new[] { new { content = new { role = "model", parts = new[] { new { text = "Failover Flash OK" } } } } }
+                    });
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            });
+
+            var failoverChat = new GeminiChatService(host, NullLogger<GeminiChatService>.Instance, () => new HttpClient(failoverHandler));
+            var discovered = await failoverChat.FetchAvailableModelsAsync();
+            Assert.DoesNotContain(discovered, m => m.Id == "gemini-4-live");
+            Assert.Contains(discovered, m => m.Id == "gemini-omni-1.2-flash" && m.Category == "video");
+            Assert.Contains(discovered, m => m.Id == "gemini-3.8-flash-tts" && m.Category == "tts");
+
+            var failoverReply = await failoverChat.SendChatTurnAsync(new GeminiChatThread(), "Ping", [], GeminiChatMode.Normal, null);
+            Assert.Equal("gemini-3.8-flash", failoverReply.ModelUsed);
+            Assert.Equal("Failover Flash OK", failoverReply.Text);
         }
         finally { try { Directory.Delete(temp, true); } catch { } }
     }
@@ -177,7 +218,7 @@ public sealed class GeminiChatWorkspaceTests
                         }
                     });
                 }
-                if (u.Contains(":generateContent"))
+                if (u.Contains("enerateContent"))
                 {
                     var bodyStr = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
                     if (bodyStr.Contains("audio/wav"))
@@ -241,6 +282,8 @@ public sealed class GeminiChatWorkspaceTests
             Assert.Contains("create_cloud_note(Drive Audit)", reply.ToolActions);
             Assert.Single(host.GeminiStore.ListNotes());
             Assert.Equal("# Drive Audit\nAll drives healthy", reply.CanvasContent);
+            // The document is in the canvas pane; the chat bubble keeps only what was said around it.
+            Assert.Equal("Done!", reply.Text);
             Assert.Contains(reply.Sources, s => s.Contains("Cloud-SSD Docs"));
             Assert.Equal(42, host.Settings.Gemini.TotalPromptTokens);
             Assert.Equal(18, host.Settings.Gemini.TotalOutputTokens);
@@ -254,12 +297,18 @@ public sealed class GeminiChatWorkspaceTests
             var (_, statusObj) = await CloudControlTools.ExecuteAsync(host, "get_cloud_status", JsonDocument.Parse("{}").RootElement, CancellationToken.None);
             Assert.Contains("mobileBridgeUrl", JsonSerializer.Serialize(statusObj));
 
-            var sample = Path.Combine(temp, "report.txt");
+            // A link is only made for files in the user's own places (here: a folder the test declares as one).
+            var shareDir = Path.Combine(Path.GetTempPath(), "cssd_gem_share_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(shareDir);
+            lock (CloudControlTools.ExtraShareRootsForTests) CloudControlTools.ExtraShareRootsForTests.Add(shareDir);
+            var sample = Path.Combine(shareDir, "report.txt");
             File.WriteAllText(sample, "cloud drive report");
             var (linkLabel, linkObj) = await CloudControlTools.ExecuteAsync(host, "create_share_link",
                 JsonDocument.Parse(JsonSerializer.Serialize(new { file_path = sample, expire_hours = 12 })).RootElement, CancellationToken.None);
             Assert.Contains("report.txt", linkLabel);
             Assert.Contains("/v/", JsonSerializer.Serialize(linkObj));
+            lock (CloudControlTools.ExtraShareRootsForTests) CloudControlTools.ExtraShareRootsForTests.Remove(shareDir);
+            try { Directory.Delete(shareDir, true); } catch { }
         }
         finally { try { Directory.Delete(temp, true); } catch { } }
     }

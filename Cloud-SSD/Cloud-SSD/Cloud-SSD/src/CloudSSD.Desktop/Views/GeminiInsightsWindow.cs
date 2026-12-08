@@ -316,7 +316,7 @@ public sealed class GeminiInsightsWindow : Window
         var key = _apiKeyBox.Password.Trim();
         if (string.IsNullOrWhiteSpace(key)) return;
 
-        _host.Settings.Gemini.ApiKey = key;
+        _host.Gemini.SetApiKey(key);
         _host.SettingsStore.Save(_host.Settings);
         _apiKeyBanner.Visibility = Visibility.Collapsed;
         _summaryStatus.Text = "API key saved successfully.";

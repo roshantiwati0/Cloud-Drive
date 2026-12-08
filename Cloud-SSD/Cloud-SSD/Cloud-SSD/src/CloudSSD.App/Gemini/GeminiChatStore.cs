@@ -19,6 +19,8 @@ public sealed class GeminiChatMessage
     public string? GeneratedMediaPath { get; set; }
     public string? GeneratedMediaKind { get; set; } // image | video | music
     public string? CanvasContent { get; set; }
+    /// <summary>Something the user should know about how this reply came about (another model answered, cut off…).</summary>
+    public string? Note { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -74,6 +76,25 @@ public sealed class GeminiScheduledTask
     public DateTimeOffset? LastRunAt { get; set; }
     public DateTimeOffset NextRunAt { get; set; } = DateTimeOffset.UtcNow.AddMinutes(60);
     public string? LastResult { get; set; }
+
+    /// <summary>One line for the task list: whether it is on, how often, and when it runs next / ran last.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string StatusLine
+    {
+        get
+        {
+            var every = IntervalMinutes >= 1440 && IntervalMinutes % 1440 == 0 ? $"{IntervalMinutes / 1440} day(s)"
+                : IntervalMinutes >= 60 && IntervalMinutes % 60 == 0 ? $"{IntervalMinutes / 60} hour(s)"
+                : $"{IntervalMinutes} min";
+            var last = LastRunAt.HasValue ? $" · last run {LastRunAt.Value.LocalDateTime:d MMM HH:mm}" : " · not run yet";
+            return Enabled
+                ? $"On · every {every} · next {NextRunAt.LocalDateTime:d MMM HH:mm}{last}"
+                : $"Paused · every {every}{last}";
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ToggleLabel => Enabled ? "Pause" : "Resume";
 }
 
 /// <summary>

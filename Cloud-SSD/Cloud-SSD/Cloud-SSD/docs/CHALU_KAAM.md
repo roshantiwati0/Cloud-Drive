@@ -137,6 +137,16 @@ mein sign-in nahi kar sakta, isliye Phase 3 ki **asli jaanch** key ke baad hi ho
 
 ## Abhi ka haal  (har kadam ke baad badlo: `.work\haal.txt` badal kar `node .work\haal.js .work\haal.txt`)
 
+**Sabse naya (8 Dec 2026, 10:30 — Claude Code, TASK-CLAUDE-GEMINI-3): Gemini Chat wala build laptop par INSTALL ho gaya aur asli app me jaancha gaya (Chat, Deep Research, Student sab chale). Asli app me mili 4 kamiyaan theek: Student mode drives ka haal gadhta tha, default model bina quota wala tha, khaali dabbe se saved key mit sakti thi. Backup band. Koi kaam chalu nahi.**
+Build 0 warning / 0 error, C# 813/813. **Commit / push nahi hua.** User ki Gemini key ab asli app me (band roop me) save hai. Byora: `docs/CLAUDE.md` ka aakhri hissa.
+
+**Usse pehle (7 Dec 2026, 15:10 — Claude Code, TASK-CLAUDE-GEMINI-2): Deep Research ab app ki apni web search se chalta hai (Google is key par search nahi deta) + Gemini page Hinglish / Hindi me. Asli key + asli internet se jaancha, backup band. Koi kaam chalu nahi.**
+Build 0 warning / 0 error, C# 812/812. **Install nahi hua, release nahi bana, commit / push nahi hua.** Byora: `docs/CLAUDE.md` ka aakhri hissa.
+
+**Usse pehle (7 Dec 2026, 10:45 — Claude Code, TASK-CLAUDE-GEMINI-AUDIT): Gemini Chat ki jaanch + sudhar ka code poora, asli Google key se jaancha, backup band. Koi kaam chalu nahi.**
+Build 0 warning / 0 error, C# 762/762. **Release nahi bana, install nahi hua** (app drives ke saath chal raha tha; user ki haan chahiye). Commit / push nahi hua.
+Byora: is file ka aakhri hissa aur `docs\CLAUDE.md` ka aakhri hissa. Image / video / music aur web search is key par Google ki taraf se band hain (free plan), code ka dosh nahi.
+
 **CHALU (25 Nov 2026, 20:30 — Claude Code, TASK-CLAUDE-APPS-2): fix bana hai, install baaki.** Cloud wala program Apps → Open se kholne par window atakti thi (UI thread par `Process.Start`); fix `AppsViewModel.cs` mein hai, build + 692 tests pass, release `dist\` mein.
 Atka hai: purana `Cloud-SSD.exe` (PID 20292) kill nahi hota (Z: ki read par Windows ke andar atka), isliye naya build na install hota hai na chalta hai. **User ki haan par PC restart**, phir install + MiniMax se jaanch + `backup.ps1 validate` / `complete` (folder `2026-11-25_2012_apps-open-from-cloud-froze-window`, abhi sirf `before\`). Byora: `docs\CLAUDE.md` ka aakhri hissa.
 
@@ -963,3 +973,52 @@ Plan: `%USERPROFILE%\.claude\plans\mujhepure-app-ko-offilerakna-shimmering-wave.
   2. **Seamless Zero-Downtime Handover (`BackgroundEngineHost.cs` + `AppHost.cs`):** `Cloud-SSD.exe` open karte hi background engine `DetachAll()` + `instance.lock` handover karta hai aur UI turant live drives pakad leta hai; UI band karne par background engine wapas silently start ho jata hai (`App.xaml.cs` bilkul untouched).
   3. **Toggleable System Tray Icon + Settings + CLI:** Settings -> General me `Keep storage running silently in background` aur `Show small system tray icon` checkboxes + `Hide Window & Run Storage in Background` button, aur `cpx engine status|start|stop|tray <show|hide>`.
 - **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 92.3 MB, `Cloud-SSD-0.9.0-setup.exe` 68.9 MB, `update-manifest.json` updated). Git push nahi kiya.
+
+---
+
+## Kaam: Conditional Gemini App-Style Chat Workspace (Antigravity) - COMPLETE
+
+- **Kab:** 04 Dec 2026 11:16 - 05 Dec 2026 14:35 IST · TASK-ANTIGRAVITY-GEMINI-CHAT-1 · backup `backup\2026-12-04_1116_gemini-chat-workspace` (APPROVED: 728/728 C#, 0 warnings/errors)
+- **Bana:**
+  1. **Conditional `Gemini Chat` Tab:** `MainViewModel.SyncGeminiTabVisibility()` tabhi sidebar me `Gemini Chat` dikhata hai jab Settings me valid Gemini API key/token save ho; key clear karte hi tab wapas hide ho jata hai.
+  2. **Live `/v1beta/models` Discovery + Media / Canvas / Deep Research / Student:** Hardcoded models ki jagah seedhe Google ke live `/v1beta/models` se available chat/image/video/music models load hote hain; key par jo media model na ho uspar clear honest error milta hai.
+  3. **Gemini Drawer + Composer + Cloud Control + Voice + Scheduler:** SQLite `GeminiChatStore` (threads, gems, notes, library, scheduled tasks), `CloudControlTools` (6 real tools: drives status, folder list, file search, cache stats, share link, note save), `VoiceAndCameraService` (`winmm.dll` mic -> Gemini transcription, SAPI read-aloud, WIA/Camera), aur `GeminiSchedulerService`.
+- **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 95.8 MB, `Cloud-SSD-0.9.0-setup.exe` 71.5 MB, `update-manifest.json` updated). Git push nahi kiya.
+
+---
+
+## Kaam: Live Gemini API Verification + HTTP/1.1 Tooling & Quota Fix (Antigravity) - COMPLETE
+
+- **Kab:** 05 Dec 2026 17:22 - 18:30 IST · TASK-ANTIGRAVITY-GEMFIX-1 · backup `backup\2026-12-05_1722_gemini-live-model-fix` (728/728 C# unit tests pass + live API tested)
+- **Kya Mila aur Theek Hua:**
+  1. **Live Discovery (`/v1beta/models`):** User ki live `AQ.` key par 49 REST models mile (`30 chat`, `8 image`, `5 tts`, `3 omni video`, `3 lyria music`); WebSocket-only `bidiGenerateContent` models REST dropdown se filter kiye gaye aur `gemini-omni-*` ko `video` + `-tts` ko `tts` classify kiya gaya.
+  2. **HTTP/1.1 + Empty Tool Schema Fix (`GeminiChatService.cs`, `GeminiService.cs`, `CloudControlTools.cs`):** `.NET` ke default HTTP/2 par `ResponseEnded` drops aur zero-arg empty `properties = {}` ki wajah se tool call stall ko fix kiya (`HttpVersion.Version11`, zero-arg tools par empty `parameters` omit, aur `functionCall.id` preserve). Isse `gemini-4-hydrogen` ne live Chat + `get_cloud_status` + `create_cloud_note` multi-hop cleanly pass kiya.
+  3. **Smart Failover + Free-Tier 429 Media Handling:** Primary chat model `404`/`429`/`503`/22s timeout hone par automatically live Flash backups (`gemini-3.8-flash`, `gemini-flash-latest`, `gemini-3.5-flash`) par failover hota hai; Image (`gemini-2.5-flash-image`) / Music (`lyria-3-clip-preview`) par Google Free Tier `429 (limit: 0)` aane par saaf explanation chat me milti hai.
+- **Release Built:** `dist\` & `releases\` synced (`Cloud-SSD-0.9.0-win-x64.zip` 95.9 MB, `Cloud-SSD-0.9.0-setup.exe` 71.5 MB, `update-manifest.json` updated). API key repo me save nahi ki gayi aur git push nahi kiya.
+
+---
+
+## Kaam: Gemini Chat ki jaanch — kya asli, kya adhoora; theek + behtar (Claude Code) - CODE + ASLI GOOGLE JAANCH POORI, INSTALL BAAKI
+
+- **Kab:** 06 Dec 2026 17:40 → 07 Dec 2026 10:45 IST · TASK-CLAUDE-GEMINI-AUDIT · backup `backup\2026-12-06_1740_gemini-chat-audit-fix` (APPROVED: 762/762 C#, 0 warning / 0 error)
+- **Kya hua:** Antigravity ka Gemini Chat padha aur user ki asli key se chalaya. Asli tha: chat, model list, 6 tool, notes, Gems, tasks, library, canvas. Adhoora / galat tha: code me likhe backup model (teeno is key par chup), chat list me galat kism ke model, jawab ek saath + sawaal na dikhna + Stop nahi, 2,048 ki seema se khaali jawab, key khuli likhi + URL me, bina seema file search, kisi bhi file ka share link, canvas dohra, attachments baar-baar upload, mic 8-bit, camera sirf app kholta, padhkar sunana katna, kachcha markdown, video ka intezaar, model drop-down par kachra naam. Sab theek; poori list `docs\CLAUDE.md` ke aakhri hisse me.
+- **Asli jaanch se mila (yaad rakhne layak):**
+  1. Is key par `gemini-3.8-flash` / `gemini-flash-latest` / `gemini-3.5-flash` aksar request lekar chup rehte hain; `gemini-2.5-*` list me hain par 404. `gemini-4-hydrogen` aur `*-flash-lite*` chalte hain. Isliye model ka naam code me kabhi mat likho.
+  2. Image / video / music aur web search: is key (free plan) par Google ki taraf se band (429, quota 0). Code ka dosh nahi; billing chalu hone par hi jaanch ho sakti hai.
+  3. Jab drives upload kar rahe hote hain to PC ki upload line bhari rehti hai (~235 KB/s naapa) aur Gemini ka bada sandesh (awaaz, attachment) 30–170 s leta hai. `GeminiChatService.UploadAllowance` isi ke liye hai; ise mat hatana.
+  4. `Theme.xaml` ke ComboBox me `ContentTemplateSelector` joda: `DisplayMemberPath` wali har list ka band dabba ab sahi naam dikhata hai.
+- **Jaanch ka tareeka (agle session ke liye):** asli app ek hi baar chalta hai aur drives ke saath chal raha tha, isliye ek alag chhota program banaya jo `AppHost.Create(new AppPaths(<temp folder>))` se engine aur `GeminiChatView` ko parde ke bahar chalata hai, key sirf `GEMINI_API_KEY` env variable se. Wo program project me nahi rakha (session ke temp folder me tha).
+- **Baaki:** (1) release banana + install — user ki haan par (app chal raha hai). (2) commit / push — user ne nahi kaha. (3) image / video / music ki asli jaanch — billing wali key milne par. (4) Gemini page Hindi me nahi; "Cloud OAuth login" ka sign-in nahi; Usage page sirf app ki apni ginti.
+
+---
+
+## Kaam: Gemini Chat — laptop par install + asli app me jaanch (Claude Code) - POORA
+
+- **Kab:** 07 Dec 2026 14:15 → 08 Dec 2026 10:30 IST · TASK-CLAUDE-GEMINI-3 · backup `backup\2026-12-08_0905_gemini-real-app-fixes` (APPROVED: 813/813 C#, 0 warning / 0 error)
+- **Kya hua:** release bana kar do baar install kiya. Pehli baar asli app me 3 kamiyaan mili (Student mode drives ka haal gadhta tha; default model `gemini-4-neon` ka is key par quota 0; saved key gayab ho gayi), theek karke doosri baar install kiya aur dobara jaancha — teeno theek.
+- **Yaad rakhne layak:**
+  1. Drive tool: Chat, Canvas, Student me. Deep Research me nahi (jaan-boojh kar; web page model ko bahka na sake).
+  2. Bina quota wala default model apne aap chalne wale se badal jaata hai aur save hota hai; model ka naam code me ab bhi kahin nahi likha.
+  3. Install bina drive kaate: band karne ke dabbe me "Yes" → phir event `Local\CloudSSD.StorageEngine.Yield` set karo (helper drives chhod kar nikal jaata hai) → `Install-CloudSSD.ps1 -Quiet` → app chalu. `pc-close.ps1` abhi yeh nahi karta.
+  4. User app chala rahe hon to UI Automation se kuch likhne se pehle pakka karo ki sahi page khula hai (7 Dec ko text galat dabbe me gaya tha; kuch save nahi hua).
+- **Baaki:** commit / push (user ke kehne par); image / video / music (Google ke free plan me band); `pc-close.ps1` ka sudhar; rclone config-save chetavni aur atka `rclone listremotes`.

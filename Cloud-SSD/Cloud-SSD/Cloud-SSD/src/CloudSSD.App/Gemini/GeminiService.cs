@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,7 +14,14 @@ namespace CloudSSD.App.Gemini;
 /// </summary>
 public sealed class GeminiService
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectTimeout = TimeSpan.FromSeconds(15)
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(60)
+    };
     private readonly AppHost _host;
     private readonly ILogger<GeminiService> _log;
 
@@ -26,10 +34,38 @@ public sealed class GeminiService
     /// <summary>Gets the effective API key from settings or GEMINI_API_KEY environment variable.</summary>
     public string? GetEffectiveApiKey()
     {
-        var key = _host.Settings.Gemini.ApiKey;
-        if (!string.IsNullOrWhiteSpace(key)) return key.Trim();
+        if (GetStoredApiKey() is { Length: > 0 } stored) return stored;
         var envKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
         return string.IsNullOrWhiteSpace(envKey) ? null : envKey.Trim();
+    }
+
+    /// <summary>The key saved in this app's settings (not the environment variable), or null.</summary>
+    public string? GetStoredApiKey()
+    {
+        var g = _host.Settings.Gemini;
+        if (Diagnostics.SecretStore.Unprotect(g.ApiKeyProtected) is { Length: > 0 } prot) return prot.Trim();
+        return string.IsNullOrWhiteSpace(g.ApiKey) ? null : g.ApiKey.Trim();
+    }
+
+    /// <summary>
+    /// Sets (or, with null / empty, removes) the saved key. It is kept encrypted for this Windows user, the way the
+    /// cloud accounts' secrets are: before, it sat in settings.json as plain text, a file that gets copied around
+    /// (backups, the PC mirror, a zip sent for support). The caller saves the settings.
+    /// </summary>
+    public void SetApiKey(string? key)
+    {
+        var g = _host.Settings.Gemini;
+        g.ApiKey = null;
+        g.ApiKeyProtected = string.IsNullOrWhiteSpace(key) ? null : Diagnostics.SecretStore.Protect(key.Trim());
+    }
+
+    /// <summary>Moves a plain-text key left by an older build into the encrypted field. True when it did.</summary>
+    public bool MigratePlainKey()
+    {
+        var plain = _host.Settings.Gemini.ApiKey;
+        if (string.IsNullOrWhiteSpace(plain)) return false;
+        SetApiKey(plain);
+        return true;
     }
 
     /// <summary>Gets optional Cloud OAuth token (if user signed in with a Google Cloud OAuth client).</summary>
@@ -52,7 +88,7 @@ public sealed class GeminiService
 
     /// <summary>Active model identifier (resolved dynamically from /v1beta/models if empty).</summary>
     public string Model => string.IsNullOrWhiteSpace(_host.Settings.Gemini.Model)
-        ? (_host.GeminiChat.AvailableModels.FirstOrDefault(m => m.Category == "chat")?.Id ?? "")
+        ? (_host.GeminiChat.SuggestChatModel() ?? "")
         : _host.Settings.Gemini.Model.Trim();
 
     /// <summary>
@@ -120,7 +156,9 @@ public sealed class GeminiService
     }
 
     /// <summary>
-    /// Validates an API key by querying live /v1beta/models (and testing generateContent if a model is chosen).
+    /// Checks a key by asking Google for the models it can use. A key is good when that list comes back.
+    /// (Before, one test message was also sent to a model and "check the API key" was shown whenever that
+    /// model was busy or slow, which on the user's key was most of the time for three of the four it tried.)
     /// </summary>
     public async Task<bool> TestConnectionAsync(string? overrideKey = null, string? overrideModel = null, CancellationToken ct = default)
     {
@@ -130,34 +168,28 @@ public sealed class GeminiService
 
         try
         {
-            var modelsUrl = string.IsNullOrWhiteSpace(key)
-                ? "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50"
-                : $"https://generativelanguage.googleapis.com/v1beta/models?pageSize=50&key={Uri.EscapeDataString(key)}";
-            using var req = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")
+            {
+                Version = HttpVersion.Version11,
+                VersionPolicy = HttpVersionPolicy.RequestVersionExact
+            };
             if (!string.IsNullOrWhiteSpace(bearer))
                 req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
-            using var resp = await Http.SendAsync(req, ct);
+            else
+                req.Headers.TryAddWithoutValidation("x-goog-api-key", key);
+            using var resp = await Http.SendAsync(req, limit.Token);
             if (!resp.IsSuccessStatusCode) return false;
+            if (string.IsNullOrWhiteSpace(overrideModel)) return true;
 
-            var model = string.IsNullOrWhiteSpace(overrideModel) ? Model : overrideModel.Trim();
-            if (string.IsNullOrWhiteSpace(model)) return true;
-
-            var url = string.IsNullOrWhiteSpace(key)
-                ? $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                : $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(key)}";
-            var requestBody = new
-            {
-                contents = new[] { new { parts = new[] { new { text = "Respond with 'OK'." } } } },
-                generationConfig = new { temperature = 0.0, maxOutputTokens = 10 }
-            };
-            using var genReq = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(requestBody) };
-            if (!string.IsNullOrWhiteSpace(bearer))
-                genReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
-            using var genResp = await Http.SendAsync(genReq, ct);
-            return genResp.IsSuccessStatusCode;
+            // A model was named: it has to be one this key lists.
+            var modelsJson = await resp.Content.ReadAsStringAsync(limit.Token);
+            return modelsJson.Contains($"\"models/{overrideModel.Trim()}\"", StringComparison.OrdinalIgnoreCase);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
         {
+            if (ct.IsCancellationRequested) throw;
             _log.LogWarning(ex, "Gemini API test connection failed");
             return false;
         }
@@ -168,8 +200,7 @@ public sealed class GeminiService
     /// </summary>
     public async Task<string> GenerateContentForFileAsync(string filePath, string userPrompt, CancellationToken ct = default)
     {
-        var key = GetEffectiveApiKey();
-        if (string.IsNullOrWhiteSpace(key))
+        if (!IsConfigured)
             throw new InvalidOperationException("Gemini API key is not configured. Please set your API key in Settings or via GEMINI_API_KEY environment variable.");
 
         if (!File.Exists(filePath))
@@ -218,30 +249,9 @@ public sealed class GeminiService
             partsList.Add(new { text = $"[File: {fi.Name} ({FormatSize(fi.Length)})]\n{userPrompt}" });
         }
 
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent?key={key}";
-        var requestObj = new
-        {
-            contents = new[]
-            {
-                new { parts = partsList }
-            },
-            generationConfig = new
-            {
-                temperature = _host.Settings.Gemini.Temperature,
-                maxOutputTokens = _host.Settings.Gemini.MaxOutputTokens
-            }
-        };
-
-        using var response = await Http.PostAsJsonAsync(url, requestObj, ct);
-        var responseString = await response.Content.ReadAsStringAsync(ct);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            _log.LogError("Gemini API call failed with HTTP {Status}: {Response}", response.StatusCode, responseString);
-            throw new HttpRequestException($"Gemini API error ({response.StatusCode}): {ExtractErrorMessage(responseString)}");
-        }
-
-        return ExtractTextFromResponse(responseString);
+        // Through the chat engine: the same model order and fall-back as a chat message. (Before, one fixed model
+        // was called with the key in the address, and a busy model meant an error.)
+        return await _host.GeminiChat.GenerateTextAsync(partsList, ct);
     }
 
     public static string GetMimeType(string path)
@@ -278,52 +288,6 @@ public sealed class GeminiService
         mime == "application/json" ||
         mime == "application/xml" ||
         mime == "application/javascript";
-
-    private static string ExtractTextFromResponse(string json)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("candidates", out var candidates) &&
-                candidates.GetArrayLength() > 0)
-            {
-                var first = candidates[0];
-                if (first.TryGetProperty("content", out var content) &&
-                    content.TryGetProperty("parts", out var parts) &&
-                    parts.GetArrayLength() > 0)
-                {
-                    var textSb = new System.Text.StringBuilder();
-                    foreach (var part in parts.EnumerateArray())
-                    {
-                        if (part.TryGetProperty("text", out var t))
-                            textSb.Append(t.GetString());
-                    }
-                    var result = textSb.ToString().Trim();
-                    if (!string.IsNullOrEmpty(result)) return result;
-                }
-            }
-        }
-        catch (Exception)
-        {
-            // Ignore parse failures and fall through
-        }
-        return json;
-    }
-
-    private static string ExtractErrorMessage(string json)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) &&
-                err.TryGetProperty("message", out var msg))
-            {
-                return msg.GetString() ?? "Unknown error";
-            }
-        }
-        catch { }
-        return json;
-    }
 
     private static string FormatSize(long bytes)
     {

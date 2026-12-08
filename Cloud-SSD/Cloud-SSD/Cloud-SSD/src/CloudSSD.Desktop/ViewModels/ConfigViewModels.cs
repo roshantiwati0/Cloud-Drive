@@ -476,7 +476,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         ChunkStreams = s.Cache.ReadChunkStreams.ToString();
         WriteBackSeconds = s.Cache.WriteBack.TotalSeconds.ToString("0");
         DataRoot = Host.Paths.DataRoot;
-        GeminiApiKey = s.Gemini.ApiKey ?? "";
+        GeminiApiKey = Host.Gemini.GetStoredApiKey() ?? "";
         GeminiModel = s.Gemini.Model;
         GeminiStatusText = Host.Gemini.IsConfigured
             ? $"Configured (model: {Host.Gemini.Model})"
@@ -575,7 +575,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.Cache.ReadChunkSizeBytes = Math.Clamp(cs, 256 * ByteSize.KiB, 2 * ByteSize.GiB);
             s.Cache.ReadChunkStreams = (int)Parse(ChunkStreams, 0, 64, "Chunk streams");
             s.Cache.WriteBack = TimeSpan.FromSeconds(Parse(WriteBackSeconds, 0, 3600, "Write-back delay"));
-            s.Gemini.ApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
+            // "Save Settings" never removes the key (an empty box can simply be a page opened before the key was
+            // entered somewhere else); removing it is what the "Clear Key" button is for.
+            if (!string.IsNullOrWhiteSpace(GeminiApiKey)) Host.Gemini.SetApiKey(GeminiApiKey);
             s.Gemini.Model = string.IsNullOrWhiteSpace(GeminiModel) ? "" : GeminiModel.Trim();
             ApplyUpdateFieldsToSettings(s.Updates);
         }
@@ -631,16 +633,19 @@ public sealed partial class SettingsViewModel : PageViewModel
             bool ok = await Host.Gemini.TestConnectionAsync(GeminiApiKey, GeminiModel);
             if (!ok)
             {
-                GeminiStatusText = "Connection failed. Please check the API key.";
+                GeminiStatusText = string.IsNullOrWhiteSpace(GeminiModel)
+                    ? "Google did not accept this API key (or could not be reached). Check the key and the internet connection."
+                    : $"Google did not accept this API key, or the key cannot use the model \"{GeminiModel.Trim()}\". Clear the model box to let the app pick one.";
                 return;
             }
-            Host.Settings.Gemini.ApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? Host.Settings.Gemini.ApiKey : GeminiApiKey.Trim();
+            if (!string.IsNullOrWhiteSpace(GeminiApiKey)) Host.Gemini.SetApiKey(GeminiApiKey);
             Host.SaveSettings();
             var models = await Host.GeminiChat.FetchAvailableModelsAsync();
-            if (string.IsNullOrWhiteSpace(GeminiModel) && models.FirstOrDefault(m => m.Category == "chat") is { } first)
+            // Not simply the first of Google's list: that one can be a model the plan has no allowance for.
+            if (string.IsNullOrWhiteSpace(GeminiModel) && Host.GeminiChat.SuggestChatModel() is { Length: > 0 } first)
             {
-                GeminiModel = first.Id;
-                Host.Settings.Gemini.Model = first.Id;
+                GeminiModel = first;
+                Host.Settings.Gemini.Model = first;
                 Host.SaveSettings();
             }
             Host.NotifyStateChanged();
@@ -660,7 +665,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void ClearGeminiKey()
     {
         GeminiApiKey = "";
-        Host.Settings.Gemini.ApiKey = null;
+        Host.Gemini.SetApiKey(null);
         Host.Settings.Gemini.CloudOAuthTokenProtected = null;
         Host.SaveSettings();
         Host.NotifyStateChanged();

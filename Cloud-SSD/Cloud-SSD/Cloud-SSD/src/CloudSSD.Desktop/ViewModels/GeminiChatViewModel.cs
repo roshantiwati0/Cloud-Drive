@@ -12,19 +12,28 @@ using Microsoft.Win32;
 
 namespace CloudSSD.Desktop.ViewModels;
 
-public sealed record ChatMessageItem(
-    string Id,
-    bool IsUser,
-    string SenderLabel,
-    string Text,
-    string? Meta,
-    string? ToolBadge,
-    string? SourcesText,
-    string? MediaPath,
-    bool HasImagePreview,
-    bool HasMediaFile,
-    string? CanvasContent,
-    bool HasCanvas);
+public sealed record ChatSourceLink(string Title, string Url);
+
+/// <summary>One message as the chat list shows it.</summary>
+public sealed class ChatMessageItem
+{
+    public string Id { get; init; } = "";
+    public bool IsUser { get; init; }
+    public string SenderLabel { get; init; } = "";
+    public string Text { get; init; } = "";
+    public string? Meta { get; init; }
+    public string? ToolBadge { get; init; }
+    /// <summary>How the reply came about when that matters: another model answered, the answer was cut off…</summary>
+    public string? Note { get; init; }
+    public IReadOnlyList<ChatSourceLink> Sources { get; init; } = [];
+    public bool HasSources => Sources.Count > 0;
+    public string? MediaPath { get; init; }
+    /// <summary>The generated file when it is a picture (shown in the chat), otherwise null.</summary>
+    public string? ImagePath { get; init; }
+    public bool HasMediaFile { get; init; }
+    public string? CanvasContent { get; init; }
+    public bool HasCanvas => !string.IsNullOrWhiteSpace(CanvasContent);
+}
 
 /// <summary>
 /// Gemini App-style Chat Workspace ViewModel:
@@ -38,6 +47,8 @@ public sealed partial class GeminiChatViewModel : PageViewModel
 {
     private readonly VoiceAndCameraService _voice = new();
     private GeminiChatThread _activeThread = new();
+    private CancellationTokenSource? _sendCts;
+    private string? _sendingThreadId;
 
     public GeminiChatViewModel(AppHost host) : base(host, "Gemini Chat", "\uE8BD")
     {
@@ -62,7 +73,8 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         "search_cloud_files — Search files across connected cloud drives",
         "get_storage_and_cache_stats — Inspect SSD cache budget, disk free space & routing",
         "create_share_link — Generate temporary Web Viewer & download link",
-        "create_cloud_note — Save notes directly to your Gemini Notebook"
+        "create_cloud_note — Save notes directly to your Gemini Notebook",
+        "remember_about_user — Keep a lasting fact about you in Personal Intelligence (only while it is on)"
     };
 
     [ObservableProperty] private GeminiModelInfo? _selectedModel;
@@ -71,6 +83,11 @@ public sealed partial class GeminiChatViewModel : PageViewModel
     [ObservableProperty] private GeminiChatMode _activeMode = GeminiChatMode.Normal;
     [ObservableProperty] private string _activeModeLabel = "Chat";
     [ObservableProperty] private bool _isSending;
+    /// <summary>The answer while it is being written, and one line about what is happening right now.</summary>
+    [ObservableProperty] private string _liveText = "";
+    [ObservableProperty] private string _liveStatus = "";
+    /// <summary>True while an answer is on its way for the chat that is on screen.</summary>
+    public bool ShowLive => IsSending && _sendingThreadId == _activeThread.Id;
     [ObservableProperty] private bool _isEmptyChat = true;
     [ObservableProperty] private bool _isDrawerOpen = true;
     [ObservableProperty] private bool _isMoreMenuOpen;
@@ -139,6 +156,9 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         ScheduledTasks.ReplaceWith(Host.GeminiStore.ListTasks());
         Gems.ReplaceWith(Host.GeminiStore.ListGems());
         Notes.ReplaceWith(Host.GeminiStore.ListNotes());
+        // The assistant can add to the memory (remember_about_user): show that, unless the user is typing in the box.
+        if (ActiveSubView is not ("personal" or "avatar" or "voice"))
+            PersonalIntelligenceInput = Host.Settings.Gemini.PersonalIntelligence ?? "";
         UpdateUsageAndCloudSummary();
         UpdateActiveGemLabel();
     }
@@ -184,15 +204,20 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         ModelsStatusText = "Fetching available models from Google (/v1beta/models)...";
         try
         {
-            var list = await Host.GeminiChat.FetchAvailableModelsAsync();
+            var all = await Host.GeminiChat.FetchAvailableModelsAsync();
+            // Only chat models here. Picture, video, music and speech models are used by their own buttons; shown
+            // in this list they could be picked for a chat, which they cannot do.
+            var list = all.Where(m => m.Category == "chat").ToList();
             Models.ReplaceWith(list);
             var want = Host.Settings.Gemini.Model;
+            var suggested = Host.GeminiChat.SuggestChatModel();
             SelectedModel = list.FirstOrDefault(m => m.Id.Equals(want, StringComparison.OrdinalIgnoreCase))
-                ?? list.FirstOrDefault(m => m.Category == "chat")
+                ?? list.FirstOrDefault(m => m.Id.Equals(suggested, StringComparison.OrdinalIgnoreCase))
                 ?? list.FirstOrDefault();
+            int Count(string kind) => all.Count(m => m.Category == kind);
             ModelsStatusText = list.Count > 0
-                ? $"{list.Count} live model(s) loaded for your API key."
-                : "No generative models returned for this API key.";
+                ? $"{list.Count} chat models on your key · image {Count("image")} · video {Count("video")} · music {Count("music")}"
+                : "Google listed no chat model for this API key.";
         }
         catch (Exception ex)
         {
@@ -225,6 +250,7 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         PendingAttachments.Clear();
         CanvasText = "";
         IsCanvasOpen = false;
+        OnPropertyChanged(nameof(ShowLive));
         RenderActiveThread();
         UpdateActiveGemLabel();
     }
@@ -233,7 +259,10 @@ public sealed partial class GeminiChatViewModel : PageViewModel
     private void LoadThread(GeminiChatThread? thread)
     {
         if (thread == null) return;
-        _activeThread = Host.GeminiStore.GetThread(thread.Id) ?? thread;
+        // The chat an answer is on its way for stays the one object the answer will be added to.
+        if (thread.Id != _activeThread.Id)
+            _activeThread = Host.GeminiStore.GetThread(thread.Id) ?? thread;
+        OnPropertyChanged(nameof(ShowLive));
         ActiveSubView = "chat";
         if (!string.IsNullOrWhiteSpace(_activeThread.LatestCanvas))
         {
@@ -274,7 +303,18 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         };
         if (parsed == GeminiChatMode.Canvas) IsCanvasOpen = true;
         ActiveSubView = "chat";
-        Say($"Mode switched to {ActiveModeLabel}.", "info");
+        var kind = parsed switch
+        {
+            GeminiChatMode.CreateImage => "image",
+            GeminiChatMode.CreateVideo => "video",
+            GeminiChatMode.CreateMusic => "music",
+            _ => null
+        };
+        var known = Host.GeminiChat.AvailableModels;
+        if (kind != null && known.Count > 0 && !known.Any(m => m.Category == kind))
+            Say($"Your API key lists no {kind} model, so {ActiveModeLabel} cannot work with this key.", "warn");
+        else
+            Say($"Mode switched to {ActiveModeLabel}.", "info");
     }
 
     [RelayCommand]
@@ -342,10 +382,26 @@ public sealed partial class GeminiChatViewModel : PageViewModel
     private void AttachCamera()
     {
         IsPlusMenuOpen = false;
-        var (file, msg) = VoiceAndCameraService.TryCaptureFromCamera();
+        var (file, msg, cameraAppOpened) = VoiceAndCameraService.TryCaptureFromCamera();
         if (file != null)
+        {
             PendingAttachments.Add(new ChatAttachment("camera", Path.GetFileName(file), file, "image/jpeg"));
-        Say(msg, file != null ? "ok" : "info");
+            Say(msg, "ok");
+            return;
+        }
+        if (cameraAppOpened)
+        {
+            // The photo the Camera app saves next is attached by itself.
+            var watching = _voice.WatchForNextCameraPhoto(photo => Ui(() =>
+            {
+                PendingAttachments.Add(new ChatAttachment("camera", Path.GetFileName(photo), photo));
+                ActiveSubView = "chat";
+                Say($"Photo attached: {Path.GetFileName(photo)}", "ok");
+            }));
+            Say(watching ? msg : "Windows Camera is open. Take a photo, then add it with + → Photos.", "info");
+            return;
+        }
+        Say(msg, "info");
     }
 
     [RelayCommand]
@@ -443,36 +499,99 @@ public sealed partial class GeminiChatViewModel : PageViewModel
             Say("Add your Gemini API key in Settings first.", "warn");
             return;
         }
+        var typed = PromptText ?? "";
         if (string.IsNullOrEmpty(text)) text = "Analyze the attached item(s).";
 
-        IsSending = true;
         var atts = PendingAttachments.ToList();
+        var thread = _activeThread;
+        var mode = ActiveMode;
+        var cts = new CancellationTokenSource();
+        _sendCts = cts;
+        _sendingThreadId = thread.Id;
+        LiveText = "";
+        LiveStatus = "Sending…";
+        IsSending = true;
+        OnPropertyChanged(nameof(ShowLive));
         PendingAttachments.Clear();
         PromptText = "";
         ActiveSubView = "chat";
+        VoiceAndCameraService.StopSpeaking();
+
+        var hooks = new GeminiTurnHooks
+        {
+            OnTextDelta = t => Ui(() => { if (_sendCts == cts) LiveText = t; }),
+            OnStatus = st => Ui(() => { if (_sendCts == cts) LiveStatus = st; }),
+            CanvasText = mode == GeminiChatMode.Canvas ? CanvasText : null
+        };
 
         try
         {
-            var reply = await Host.GeminiChat.SendChatTurnAsync(_activeThread, text, atts, ActiveMode, SelectedModel?.Id);
-            if (!string.IsNullOrWhiteSpace(reply.CanvasContent))
+            // The question is in the chat as soon as this call returns its task: show it now, not with the answer.
+            var turn = Host.GeminiChat.SendChatTurnAsync(thread, text, atts, mode, SelectedModel?.Id, cts.Token, hooks);
+            RenderActiveThread();
+            var reply = await turn;
+
+            // The engine replaces a default model this key's plan can never use: the list follows it.
+            var nowDefault = Host.Settings.Gemini.Model;
+            if (!string.IsNullOrWhiteSpace(nowDefault) && !nowDefault.Equals(SelectedModel?.Id, StringComparison.OrdinalIgnoreCase) &&
+                Models.FirstOrDefault(m => m.Id.Equals(nowDefault, StringComparison.OrdinalIgnoreCase)) is { } healed)
+                SelectedModel = healed;
+
+            if (!string.IsNullOrWhiteSpace(reply.CanvasContent) && thread == _activeThread)
             {
                 CanvasText = reply.CanvasContent;
                 IsCanvasOpen = true;
             }
-            RefreshAllCollections();
-            RenderActiveThread();
+            Say(reply.Note ?? "", reply.Note != null ? "info" : "muted");
             if (Host.Settings.Gemini.VoiceReadAloud && !string.IsNullOrWhiteSpace(reply.Text))
                 VoiceAndCameraService.SpeakAsync(reply.Text);
         }
+        catch (OperationCanceledException)
+        {
+            RestoreUnsent(typed, atts);
+            Say("Stopped. Your message is back in the box.", "muted");
+        }
         catch (Exception ex)
         {
-            Say("Gemini error: " + ex.Message, "error");
+            // Nothing the user wrote is lost: the message and its attachments go back where they were.
+            RestoreUnsent(typed, atts);
+            Say("Gemini error: " + Diagnostics.Redactor.Redact(ex.Message), "error");
         }
         finally
         {
+            if (_sendCts == cts) _sendCts = null;
+            cts.Dispose();
             IsSending = false;
+            _sendingThreadId = null;
+            LiveText = "";
+            LiveStatus = "";
+            OnPropertyChanged(nameof(ShowLive));
+            RefreshAllCollections();
+            RenderActiveThread();
         }
     }
+
+    private void RestoreUnsent(string typed, List<ChatAttachment> atts)
+    {
+        if (string.IsNullOrEmpty(PromptText)) PromptText = typed;
+        if (PendingAttachments.Count == 0)
+            foreach (var a in atts) PendingAttachments.Add(a);
+    }
+
+    /// <summary>Stops the answer that is on its way.</summary>
+    [RelayCommand]
+    private void StopSending() => _sendCts?.Cancel();
+
+    [RelayCommand]
+    private void CopyMessage(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        try { Clipboard.SetText(text); Say("Copied.", "ok"); }
+        catch (System.Runtime.InteropServices.COMException) { Say("The clipboard is busy. Try again.", "warn"); }
+    }
+
+    [RelayCommand]
+    private void OpenLink(string? url) => Controls.MarkdownText.Open(url);
 
     // ---- Canvas Actions ----
     [RelayCommand]
@@ -539,7 +658,18 @@ public sealed partial class GeminiChatViewModel : PageViewModel
     {
         if (item == null) return;
         Host.GeminiStore.DeleteLibraryItem(item.Id);
+        // Files the app made (in its own library folder) go with the entry; a canvas the user saved somewhere
+        // of their own choosing is their file and stays.
+        try
+        {
+            var lib = Path.GetFullPath(Host.GeminiChat.LibraryDirectory) + Path.DirectorySeparatorChar;
+            if (!string.IsNullOrWhiteSpace(item.FilePath) &&
+                Path.GetFullPath(item.FilePath).StartsWith(lib, StringComparison.OrdinalIgnoreCase) && File.Exists(item.FilePath))
+                File.Delete(item.FilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         RefreshAllCollections();
+        RenderActiveThread();
     }
 
     // ---- Notes ----
@@ -598,6 +728,9 @@ public sealed partial class GeminiChatViewModel : PageViewModel
         Host.Settings.Gemini.ActiveGemId = gem?.Id;
         _activeThread.GemId = gem?.Id;
         Host.SaveSettings();
+        if (gem?.PreferredModel is { Length: > 0 } preferred &&
+            Models.FirstOrDefault(m => m.Id.Equals(preferred, StringComparison.OrdinalIgnoreCase)) is { } gemModel)
+            SelectedModel = gemModel;
         UpdateActiveGemLabel();
         ActiveSubView = "chat";
         Say(gem != null ? $"Activated Gem: {gem.Emoji} {gem.Name}" : "Switched to default Gemini.", "ok");
@@ -698,25 +831,36 @@ public sealed partial class GeminiChatViewModel : PageViewModel
                 ? (m.Attachments.Count > 0 ? string.Join(" · ", m.Attachments.Select(a => a.Name)) : null)
                 : string.Join(" · ", new[] { m.ModelUsed, m.Mode, m.CreatedAt.LocalDateTime.ToString("HH:mm") }.Where(x => !string.IsNullOrWhiteSpace(x)));
             var tools = m.ToolActions.Count > 0 ? "⚙ Cloud Control: " + string.Join(", ", m.ToolActions) : null;
-            var sources = m.Sources.Count > 0 ? "Sources:\n" + string.Join("\n", m.Sources) : null;
             var hasMedia = !string.IsNullOrWhiteSpace(m.GeneratedMediaPath) && File.Exists(m.GeneratedMediaPath);
-            var hasImg = hasMedia && m.GeneratedMediaKind == "image";
-            return new ChatMessageItem(
-                m.Id,
-                isUser,
-                isUser ? "You" : avatar,
-                m.Text,
-                meta,
-                tools,
-                sources,
-                m.GeneratedMediaPath,
-                hasImg,
-                hasMedia,
-                m.CanvasContent,
-                !string.IsNullOrWhiteSpace(m.CanvasContent));
+            return new ChatMessageItem
+            {
+                Id = m.Id,
+                IsUser = isUser,
+                SenderLabel = isUser ? "You" : avatar,
+                Text = m.Text,
+                Meta = meta,
+                ToolBadge = tools,
+                Note = m.Note,
+                Sources = m.Sources.Select(ToSourceLink).ToList(),
+                MediaPath = m.GeneratedMediaPath,
+                ImagePath = hasMedia && m.GeneratedMediaKind == "image" ? m.GeneratedMediaPath : null,
+                HasMediaFile = hasMedia,
+                CanvasContent = m.CanvasContent
+            };
         }).ToList();
 
         Messages.ReplaceWith(rows);
-        IsEmptyChat = rows.Count == 0;
+        IsEmptyChat = rows.Count == 0 && !ShowLive;
     }
+
+    /// <summary>A search source is stored as "title — address" (or just the address).</summary>
+    private static ChatSourceLink ToSourceLink(string source)
+    {
+        var at = source.LastIndexOf(" — ", StringComparison.Ordinal);
+        return at > 0
+            ? new ChatSourceLink(source[..at].Trim(), source[(at + 3)..].Trim())
+            : new ChatSourceLink(source, source);
+    }
+
+    partial void OnIsSendingChanged(bool value) => OnPropertyChanged(nameof(ShowLive));
 }

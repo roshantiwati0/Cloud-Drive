@@ -171,6 +171,8 @@ public static partial class LocalizationManager
         Merge("हिन्दी (Hindi)", ExtraTextsHindi);
         Merge("Hinglish", AppsTextsHinglish);
         Merge("हिन्दी (Hindi)", AppsTextsHindi);
+        Merge("Hinglish", GeminiTextsHinglish);
+        Merge("हिन्दी (Hindi)", GeminiTextsHindi);
     }
 
     private static void Merge(string language, IReadOnlyDictionary<string, string> extra)

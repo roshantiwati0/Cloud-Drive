@@ -69,8 +69,13 @@ public sealed class UpdateSettings
 public sealed class GeminiSettings
 {
     public bool Enabled { get; set; } = true;
-    /// <summary>Google Gemini API Key. If empty, falls back to GEMINI_API_KEY environment variable.</summary>
+    /// <summary>
+    /// The Gemini API key as plain text. Only read now (a key saved by an older build, or set by hand): the app
+    /// moves it to <see cref="ApiKeyProtected"/> at start and saves new keys there.
+    /// </summary>
     public string? ApiKey { get; set; }
+    /// <summary>The Gemini API key, encrypted for this Windows user (DPAPI). If empty, GEMINI_API_KEY is used.</summary>
+    public string? ApiKeyProtected { get; set; }
     /// <summary>Active model identifier (dynamically overridden by /v1beta/models on connect).</summary>
     public string Model { get; set; } = "gemini-4-hydrogen";
     public double Temperature { get; set; } = 0.2;
@@ -85,6 +90,8 @@ public sealed class GeminiSettings
     public string ActiveAvatarEmoji { get; set; } = "✨";
     public string? ActiveGemId { get; set; }
     public string? LocationContext { get; set; }
+    /// <summary>The chat model that answered last: the first one tried when the chosen model does not answer.</summary>
+    public string? LastWorkingChatModel { get; set; }
 
     /// <summary>Optional DPAPI-protected Google Cloud OAuth token (requires user's own Cloud OAuth client).</summary>
     public string? CloudOAuthTokenProtected { get; set; }

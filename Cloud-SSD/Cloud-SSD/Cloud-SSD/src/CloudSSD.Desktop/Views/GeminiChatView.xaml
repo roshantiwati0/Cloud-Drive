@@ -1,6 +1,7 @@
 <UserControl x:Class="CloudSSD.Desktop.Views.GeminiChatView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:CloudSSD.Desktop.Controls">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -72,7 +73,7 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="☰" Command="{Binding ToggleDrawerCommand}" Padding="10,5" Margin="0,0,8,0" ToolTip="Toggle Gemini Menu" />
-                        <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Label" Width="280" Margin="0,0,6,0" ToolTip="Live models from /v1beta/models" />
+                        <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Label" Width="280" Margin="0,0,6,0" ToolTip="The chat models Google lists for your API key" />
                         <Button Content="⟳" Command="{Binding RefreshModelsCommand}" Padding="8,5" ToolTip="Refresh available models from your API key" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -82,7 +83,8 @@
                         <Button Content="📝 Canvas" Command="{Binding ToggleCanvasCommand}" Padding="10,5" Margin="0,0,4,0" />
                         <Button Content="💬 Chat" Command="{Binding SwitchSubViewCommand}" CommandParameter="chat" Padding="10,5" />
                     </StackPanel>
-                    <TextBlock Text="{Binding ModelsStatusText}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ModelsStatusText}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               ToolTip="{Binding ModelsStatusText}" />
                 </DockPanel>
             </Border>
 
@@ -121,48 +123,82 @@
                     <!-- Conversation Messages -->
                     <ScrollViewer x:Name="ChatScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto"
                                   Visibility="{Binding IsEmptyChat, Converter={StaticResource NotVis}}">
-                        <ItemsControl ItemsSource="{Binding Messages}" Margin="4,0,8,10">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Margin="0,6" Padding="14,12" CornerRadius="14" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource Surface}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsUser}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource Surface3}" />
-                                                        <Setter Property="Margin" Value="80,6,0,6" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,6">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource Dim}" />
-                                                <TextBlock Text="{Binding SenderLabel}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource Accent}" />
-                                            </DockPanel>
-                                            <Border Background="{DynamicResource Surface2}" CornerRadius="8" Padding="8,4" Margin="0,0,0,6"
-                                                    Visibility="{Binding ToolBadge, Converter={StaticResource Vis}}">
-                                                <TextBlock Text="{Binding ToolBadge}" FontSize="11.5" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" />
-                                            </Border>
-                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13.5" LineHeight="20" />
-                                            <Image Source="{Binding MediaPath}" MaxHeight="300" HorizontalAlignment="Left" Margin="0,8,0,0" Stretch="Uniform"
-                                                   Visibility="{Binding HasImagePreview, Converter={StaticResource Vis}}" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                                <Button Content="Open Generated File" Padding="10,4" Margin="0,0,8,0"
-                                                        Visibility="{Binding HasMediaFile, Converter={StaticResource Vis}}"
-                                                        Command="{Binding DataContext.OpenMediaFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding MediaPath}" />
-                                                <Button Content="Open in Canvas" Padding="10,4"
-                                                        Visibility="{Binding HasCanvas, Converter={StaticResource Vis}}"
-                                                        Command="{Binding DataContext.OpenCanvasFromMessageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding CanvasContent}" />
+                        <StackPanel Margin="4,0,8,10">
+                            <ItemsControl ItemsSource="{Binding Messages}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,6" Padding="14,12" CornerRadius="14" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Surface}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsUser}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource Surface3}" />
+                                                            <Setter Property="Margin" Value="80,6,0,6" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <Button DockPanel.Dock="Right" Content="Copy" Style="{StaticResource Ghost}" FontSize="11" Padding="6,1" Margin="8,0,0,0"
+                                                            ToolTip="Copy this message"
+                                                            Command="{Binding DataContext.CopyMessageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Text}" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding SenderLabel}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <Border Background="{DynamicResource Surface2}" CornerRadius="8" Padding="8,4" Margin="0,0,0,6"
+                                                        Visibility="{Binding ToolBadge, Converter={StaticResource Vis}}">
+                                                    <TextBlock Text="{Binding ToolBadge}" FontSize="11.5" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" />
+                                                </Border>
+                                                <TextBlock c:MarkdownText.Text="{Binding Text}" TextWrapping="Wrap" FontSize="13.5" LineHeight="20" />
+                                                <TextBlock Text="{Binding Note}" FontSize="11.5" FontStyle="Italic" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                                           Visibility="{Binding Note, Converter={StaticResource Vis}}" />
+                                                <Image Source="{Binding ImagePath, TargetNullValue={x:Null}}" MaxHeight="300" HorizontalAlignment="Left" Margin="0,8,0,0" Stretch="Uniform"
+                                                       Visibility="{Binding ImagePath, Converter={StaticResource Vis}}" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                    <Button Content="Open Generated File" Padding="10,4" Margin="0,0,8,0"
+                                                            Visibility="{Binding HasMediaFile, Converter={StaticResource Vis}}"
+                                                            Command="{Binding DataContext.OpenMediaFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding MediaPath}" />
+                                                    <Button Content="Open in Canvas" Padding="10,4"
+                                                            Visibility="{Binding HasCanvas, Converter={StaticResource Vis}}"
+                                                            Command="{Binding DataContext.OpenCanvasFromMessageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding CanvasContent}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,8,0,0" Visibility="{Binding HasSources, Converter={StaticResource Vis}}">
+                                                    <TextBlock Text="SOURCES" Style="{StaticResource Label}" Margin="0,0,0,2" />
+                                                    <ItemsControl ItemsSource="{Binding Sources}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,1">
+                                                                    <Hyperlink Foreground="{DynamicResource Accent}" ToolTip="{Binding Url}"
+                                                                               Command="{Binding DataContext.OpenLinkCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Url}">
+                                                                        <Run Text="{Binding Title, Mode=OneWay}" />
+                                                                    </Hyperlink>
+                                                                </TextBlock>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding SourcesText}" FontSize="11.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                                       Visibility="{Binding SourcesText, Converter={StaticResource Vis}}" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- The answer while it is being written -->
+                            <Border Margin="0,6" Padding="14,12" CornerRadius="14" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                                    Visibility="{Binding ShowLive, Converter={StaticResource Vis}}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="■ Stop" Style="{StaticResource Ghost}" FontSize="11.5" Padding="8,2" Command="{Binding StopSendingCommand}" ToolTip="Stop this answer" />
+                                        <TextBlock Text="{Binding LiveStatus}" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <ProgressBar IsIndeterminate="True" Height="2" Margin="0,8,0,0" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Accent}" />
+                                    <TextBlock c:MarkdownText.Text="{Binding LiveText}" TextWrapping="Wrap" FontSize="13.5" LineHeight="20" Margin="0,8,0,0"
+                                               Visibility="{Binding LiveText, Converter={StaticResource Vis}}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </ScrollViewer>
 
                     <!-- Gemini-Style Bottom Composer -->
@@ -177,7 +213,7 @@
                                 <Button Content="📎 File" Command="{Binding AttachFileCommand}" Margin="3" />
                                 <Button Content="☁️ Drive (Z:/Y:)" Command="{Binding AttachFromCloudDriveCommand}" Margin="3" />
                                 <Button Content="📓 Notebook" Command="{Binding AttachNoteFromMenuCommand}" Margin="3" />
-                                <Button Content="🗺️ Map / Location" Command="{Binding AttachLocationContextCommand}" Margin="3" />
+                                <Button Content="📍 My location" Command="{Binding AttachLocationContextCommand}" Margin="3" ToolTip="Adds the city you saved under Personal Intelligence to this message" />
                             </WrapPanel>
                         </Border>
 
@@ -203,8 +239,11 @@
                         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="18" Padding="12,10">
                             <StackPanel>
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Left" Content="＋" Command="{Binding TogglePlusMenuCommand}" Width="36" Height="36" Padding="0" FontSize="18" Margin="0,0,8,0" ToolTip="Attach Photo, Camera, Avatar, File, Drive, Notebook, Map" />
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="➤" Command="{Binding SendPromptCommand}" Width="40" Height="36" Padding="0" Margin="6,0,0,0" ToolTip="Send message" />
+                                    <Button DockPanel.Dock="Left" Content="＋" Command="{Binding TogglePlusMenuCommand}" Width="36" Height="36" Padding="0" FontSize="18" Margin="0,0,8,0" ToolTip="Attach a photo, camera shot, file, drive file, note or your location" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="➤" Command="{Binding SendPromptCommand}" Width="40" Height="36" Padding="0" Margin="6,0,0,0" ToolTip="Send message"
+                                            Visibility="{Binding IsSending, Converter={StaticResource NotVis}}" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="■" Command="{Binding StopSendingCommand}" Width="40" Height="36" Padding="0" Margin="6,0,0,0" ToolTip="Stop this answer"
+                                            Visibility="{Binding IsSending, Converter={StaticResource Vis}}" />
                                     <Button DockPanel.Dock="Right" Content="🎤" Command="{Binding ToggleMicCommand}" Width="36" Height="36" Padding="0" Margin="6,0,0,0" ToolTip="Speak with Windows Microphone" />
                                     <TextBox Text="{Binding PromptText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MaxHeight="110" VerticalScrollBarVisibility="Auto"
                                              PreviewKeyDown="OnPromptKeyDown" ToolTip="Ask Gemini anything (Enter to send, Shift+Enter for new line)" />
@@ -303,13 +342,14 @@
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                         <Button Content="Run Now" Padding="8,4" Margin="0,0,6,0"
                                                                 Command="{Binding DataContext.RunScheduledTaskNowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                                        <Button Content="Toggle" Style="{StaticResource Ghost}" Padding="8,4" Margin="0,0,6,0"
+                                                        <Button Content="{Binding ToggleLabel}" Style="{StaticResource Ghost}" Padding="8,4" Margin="0,0,6,0"
                                                                 Command="{Binding DataContext.ToggleScheduledTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                                         <Button Content="✕" Style="{StaticResource Ghost}" Padding="8,4"
                                                                 Command="{Binding DataContext.DeleteScheduledTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding Title}" FontWeight="Bold" />
                                                 </DockPanel>
+                                                <TextBlock Text="{Binding StatusLine}" FontSize="11.5" Foreground="{DynamicResource Accent}" Margin="0,2,0,0" />
                                                 <TextBlock Text="{Binding Prompt}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,2" />
                                                 <TextBlock Text="{Binding LastResult}" FontSize="11.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" />
                                             </StackPanel>
@@ -425,7 +465,7 @@
                     <StackPanel>
                         <TextBlock Text="📊 Usage &amp; API Limits" Style="{StaticResource H2}" />
                         <TextBlock Text="{Binding UsageSummaryText}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8" />
-                        <TextBlock Text="Live API limits depend on your Google AI Studio / Cloud tier. Refresh models anytime from the top bar." Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                        <TextBlock Text="These are this app's own counts. Google does not tell an app how much of the plan's limit is left; see it in Google AI Studio." Style="{StaticResource Caption}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -444,6 +484,7 @@
                     <StackPanel>
                         <TextBlock Text="🧠 Personal Intelligence, Avatar &amp; Voice" Style="{StaticResource H2}" />
                         <CheckBox Content="Enable Personal Intelligence memory across chats" IsChecked="{Binding PersonalIntelligenceEnabled}" Margin="0,8,0,6" />
+                        <TextBlock Text="What Gemini knows about you. Write it yourself, or tell Gemini in a chat and it adds a line here (when Cloud Control is on). Edit or delete anything." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,6" />
                         <TextBox Text="{Binding PersonalIntelligenceInput, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="80" Margin="0,0,0,10" ToolTip="Your preferences, role, language, and context" />
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="70" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

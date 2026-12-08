@@ -54,7 +54,8 @@ public sealed partial class LocalMobileBridgeService
             {
                 var key = q.GetValueOrDefault("key");
                 var model = q.GetValueOrDefault("model");
-                if (key != null) _host.Settings.Gemini.ApiKey = key.Trim();
+                // An empty key means "not changed". Sent as "clear" it wiped the saved key along with any other setting.
+                if (!string.IsNullOrWhiteSpace(key)) _host.Gemini.SetApiKey(key);
                 if (!string.IsNullOrWhiteSpace(model)) _host.Settings.Gemini.Model = model.Trim();
                 _host.SettingsStore.Save(_host.Settings);
                 await SendJsonAsync(stream, 200, "OK", new { success = true, model = _host.Gemini.Model, configured = _host.Gemini.IsConfigured }, ct);

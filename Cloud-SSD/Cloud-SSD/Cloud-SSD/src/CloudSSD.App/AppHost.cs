@@ -55,6 +55,8 @@ public sealed class AppHost : IAsyncDisposable
         Hybrid = new Hybrid.HybridDriveService(this, LoggerFactory.CreateLogger<Hybrid.HybridDriveService>());
         Space = new SpaceService(this);
         Gemini = new Gemini.GeminiService(this, LoggerFactory.CreateLogger<Gemini.GeminiService>());
+        // A key an older build saved as plain text is encrypted for this Windows user from here on.
+        if (Gemini.MigratePlainKey()) SettingsStore.Save(Settings);
         GeminiStore = new Gemini.GeminiChatStore(paths.DatabaseFile);
         GeminiChat = new Gemini.GeminiChatService(this, LoggerFactory.CreateLogger<Gemini.GeminiChatService>());
         GeminiScheduler = new Gemini.GeminiSchedulerService(this, LoggerFactory.CreateLogger<Gemini.GeminiSchedulerService>());
