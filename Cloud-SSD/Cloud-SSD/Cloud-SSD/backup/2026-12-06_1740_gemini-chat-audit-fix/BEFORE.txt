@@ -1,0 +1,9 @@
+﻿Work: gemini-chat-audit-fix
+Agent: Claude Code
+TaskId: TASK-CLAUDE-GEMINI-AUDIT
+Source as it was before the work started: 715 files, 14.4 MB.
+Taken: 2026-12-06 17:41
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-06_1740_gemini-chat-audit-fix"
+and write complete\README.md.

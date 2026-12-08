@@ -1,0 +1,14 @@
+﻿{
+    "validationStatus":  "APPROVED",
+    "taskTitle":  "gemini-live-model-fix",
+    "completionTime":  "2026-12-05T18:49:10.9070579+05:30",
+    "targetFiles":  {
+
+                    },
+    "backupFolder":  "2026-12-05_1722_gemini-live-model-fix",
+    "agent":  "Antigravity",
+    "taskId":  "TASK-ANTIGRAVITY-GEMFIX-1",
+    "startTime":  "2026-12-05T17:22:47.6289747+05:30",
+    "status":  "COMPLETED",
+    "active":  false
+}
