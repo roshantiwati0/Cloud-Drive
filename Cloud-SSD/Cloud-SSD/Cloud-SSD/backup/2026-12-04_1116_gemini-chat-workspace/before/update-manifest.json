@@ -1,0 +1,10 @@
+﻿{
+    "version":  "0.9.0",
+    "fileName":  "Cloud-SSD-0.9.0-setup.exe",
+    "repoFilePath":  "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-setup.exe",
+    "sha256":  "dec508608dd07191d94246e33ff00b40a86c14f5d18ab7d4d70e74dc95bc2cff",
+    "sizeBytes":  72257765,
+    "apkVersion":  "0.12.0",
+    "apkUrl":  "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.12.0.apk",
+    "releaseNotes":  "Cloud-SSD 0.9.0 release with hidden bundled dependencies and GitHub self-updater."
+}

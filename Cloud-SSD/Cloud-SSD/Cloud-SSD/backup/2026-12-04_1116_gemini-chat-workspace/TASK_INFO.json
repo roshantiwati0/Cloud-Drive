@@ -1,0 +1,9 @@
+﻿{
+    "name":  "gemini-chat-workspace",
+    "agent":  "Antigravity",
+    "taskId":  "TASK-ANTIGRAVITY-GEMINI-CHAT-1",
+    "prompt":  "Add conditional Gemini App style Chat workspace unlocked when API key is configured, with live /v1beta/models discovery, + attach menu, media/canvas/deep-research/student/personal-intelligence tools, voice mic, drawer (library, scheduled tasks, gems, notes, history, cloud control)",
+    "startTime":  "2026-12-04T11:16:41.6949575+05:30",
+    "backupDir":  "2026-12-04_1116_gemini-chat-workspace",
+    "fileCount":  706
+}
