@@ -1,0 +1,9 @@
+﻿{
+    "name":  "gemini-live-model-fix",
+    "agent":  "Antigravity",
+    "taskId":  "TASK-ANTIGRAVITY-GEMFIX-1",
+    "prompt":  "Classify omni video models, exclude non-REST bidiGenerateContent-only models from chat dropdown, and run live API verification",
+    "startTime":  "2026-12-05T17:22:47.5681048+05:30",
+    "backupDir":  "2026-12-05_1722_gemini-live-model-fix",
+    "fileCount":  715
+}

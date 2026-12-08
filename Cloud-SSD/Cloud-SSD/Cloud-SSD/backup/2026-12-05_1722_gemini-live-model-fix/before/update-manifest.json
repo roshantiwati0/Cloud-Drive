@@ -1,0 +1,10 @@
+﻿{
+    "version":  "0.9.0",
+    "fileName":  "Cloud-SSD-0.9.0-setup.exe",
+    "repoFilePath":  "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-0.9.0-setup.exe",
+    "sha256":  "18cd07bf78fa3b60a281111f87c969d41d36d32a2ac32ad04303d0e472ecb166",
+    "sizeBytes":  74947447,
+    "apkVersion":  "0.13.0",
+    "apkUrl":  "Cloud-SSD/Cloud-SSD/Cloud-SSD/releases/Cloud-SSD-Mobile-0.13.0.apk",
+    "releaseNotes":  "Cloud-SSD 0.9.0 with Dark/Light Glass UI, Cloud Workspace, Web UI auto-pair, and Android v0.13.0 in-app updater."
+}
