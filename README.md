@@ -1,3 +1,4 @@
+<meta name="google-site-verification" content="6nQsJPz3lLqNW8spHI53GbU7Qd0wbPQmjvzpWq0APyM" />
 <div align="center">
 
 <img src="./Cloud-SSD/Cloud-SSD/Cloud-SSD/src/CloudSSD.Desktop/Assets/clouddrive.png" width="130" alt="Cloud Drive logo" />
