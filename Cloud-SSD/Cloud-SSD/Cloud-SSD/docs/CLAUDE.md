@@ -277,3 +277,14 @@
 - **Dhyan:** user ki Gemini key ab **asli app** ki settings me hai (DPAPI se band, `ApiKeyProtected`; khuli kahin nahi). Hatani ho: Settings → Gemini → Clear Key. Project ki kisi file me key / token nahi hai (jaancha).
 - **Jo ab bhi kaam nahi karta / jaancha nahi gaya:** image / video / music (Google ne is free key par quota 0 rakha hai). Asli app me mic, camera, Canvas, Hindi / Hinglish page haath se nahi dekhe (alag jaanch-program me dekhe the). Dekha par theek nahi kiya: log me rclone ki "Failed to save config after 10 tries" chetavni, 6 Dec se atka ek `rclone listremotes` process, Gemini tab judne se side ki patti thodi bahar jaati hai, integration test `GameFlowTests.Demo_game_launches…` (is kaam se alag).
 - **Next Steps / Remaining Work:** commit / push nahi hua (user ne nahi kaha). `pc-close.ps1` ko naye dabbe + helper ke hisaab se theek karna. User ko salah: chat me chipkaya GitHub token aur Gemini key badal lein.
+
+### [TASK-CLAUDE-README-SHORT] Root README chhota kiya — COMPLETE (commit + push main aur feature/multi-device)
+- **Date & Time:** 2026-12-12 09:51 (shuru, adhoora chhoota) -> 22:50 (poora)
+- **Agent & Model:** Claude Code (Claude Opus 5.5)
+- **Prompt:** "Cloud-Drive jo iska readme file hai uska detail kam karna hai ... short point me explain karna hai ki ye app kya chij hai or iska use kya hai or jo image hai eak jayse wale use karo or usme youtube video wala section na ho"
+- **Files Inspected:** `README.md` (root), `RULE.md`, `screenshots/*`, `docs/CURRENT_TASK.json`, `tools/backup/backup.ps1`
+- **Files Created / Modified:** `../../../README.md` (929 -> 104 line), `docs/{CLAUDE,CHALU_KAAM}.md`, `docs/CURRENT_TASK.json`
+- **Backup Folder:** `backup/2026-12-12_0951_readme-short` (`root-before/README.md` = purana README; `complete/`)
+- **Validation Result:** sirf docs badla, build/test ki zaroorat nahi; saare local link/photo maujood.
+- **Summary of Changes:** README ab: app kya hai, kis kaam aata hai, shuru kaise karein, ek jaise design ki 3 phone + 4 PC photo, zaroori baatein, detail docs ke link. Video wali photo nahi.
+- **Next Steps / Remaining Work:** GitHub par 10 Dec ki google-site-verification meta line README me rakhi. Project ka apna `README.md` aur `docs/README.md` abhi lambe hi hain.

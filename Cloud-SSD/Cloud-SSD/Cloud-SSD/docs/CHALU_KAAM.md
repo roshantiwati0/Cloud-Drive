@@ -1022,3 +1022,6 @@ Plan: `%USERPROFILE%\.claude\plans\mujhepure-app-ko-offilerakna-shimmering-wave.
   3. Install bina drive kaate: band karne ke dabbe me "Yes" → phir event `Local\CloudSSD.StorageEngine.Yield` set karo (helper drives chhod kar nikal jaata hai) → `Install-CloudSSD.ps1 -Quiet` → app chalu. `pc-close.ps1` abhi yeh nahi karta.
   4. User app chala rahe hon to UI Automation se kuch likhne se pehle pakka karo ki sahi page khula hai (7 Dec ko text galat dabbe me gaya tha; kuch save nahi hua).
 - **Baaki:** commit / push (user ke kehne par); image / video / music (Google ke free plan me band); `pc-close.ps1` ka sudhar; rclone config-save chetavni aur atka `rclone listremotes`.
+
+### [TASK-CLAUDE-README-SHORT] Root README chhota — COMPLETE (2026-12-12 22:50)
+- Root `README.md` 929 -> 104 line, ek jaisi photo, koi video photo nahi. Backup `backup/2026-12-12_0951_readme-short`. Commit + push (main, feature/multi-device); google-site-verification line rakhi.

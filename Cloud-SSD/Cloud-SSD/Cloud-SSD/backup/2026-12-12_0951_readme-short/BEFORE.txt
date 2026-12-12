@@ -1,0 +1,9 @@
+﻿Work: readme-short
+Agent: Claude Code
+TaskId: TASK-CLAUDE-README-SHORT
+Source as it was before the work started: 789 files, 15.2 MB.
+Taken: 2026-12-12 09:51
+
+The folder "before" is never changed. When the work is ready, run:
+  tools\backup\backup.ps1 complete -Folder "2026-12-12_0951_readme-short"
+and write complete\README.md.
